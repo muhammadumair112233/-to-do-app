@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="A simple to-do list to add, track and complete your tasks.">
+  <title>To-Do List</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="app">
+
+    <header class="app__header">
+      <h1 class="app__title">To-Do List</h1>
+
+      <!-- JavaScript fills in the numbers, and hides this while there are no tasks -->
+      <div class="progress" id="progress" hidden>
+        <p class="progress__text" id="progress-text">0 of 0 completed</p>
+        <progress class="progress__bar" id="progress-bar" value="0" max="1" aria-labelledby="progress-text"></progress>
+      </div>
+    </header>
+
+    <form class="task-form" id="task-form">
+      <label class="task-form__label" for="task-input">New task</label>
+      <div class="task-form__row">
+        <input
+          class="task-form__input"
+          id="task-input"
+          type="text"
+          placeholder="What do you need to do?"
+          autocomplete="off"
+          aria-describedby="task-error"
+        >
+        <button class="button button--primary" type="submit">Add task</button>
+      </div>
+      <p class="task-form__error" id="task-error" role="alert"></p>
+    </form>
+
+    <p class="save-error" id="save-error" role="alert"></p>
+
+    <div class="filters" id="filters" role="group" aria-label="Filter tasks">
+      <button class="filters__button" type="button" data-filter="all" aria-pressed="true">All</button>
+      <button class="filters__button" type="button" data-filter="pending" aria-pressed="false">Pending</button>
+      <button class="filters__button" type="button" data-filter="completed" aria-pressed="false">Completed</button>
+    </div>
+
+    <!-- Appears for a few seconds after a task is deleted -->
+    <div class="undo" id="undo-bar" hidden>
+      <p class="undo__message" id="undo-message"></p>
+      <button class="button undo__button" id="undo-button" type="button" aria-describedby="undo-message">Undo</button>
+    </div>
+
+    <!--
+      JavaScript fills this list.
+      tabindex="-1" lets JavaScript move keyboard focus here.
+      role="list" is for Safari, which stops announcing lists that have no bullets.
+    -->
+    <ul class="task-list" id="task-list" role="list" tabindex="-1" aria-label="Tasks"></ul>
+    <p class="empty-message" id="empty-message">No tasks yet. Add your first one above.</p>
+
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>
