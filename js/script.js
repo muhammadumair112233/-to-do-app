@@ -1,606 +1,519 @@
-// ---------- 1. Page elements ----------
+// Reacts to the user: clicks, typing, windows, shortcuts and the menu.
 
-const taskForm = document.querySelector("#task-form");
-const taskInput = document.querySelector("#task-input");
-const dueDateInput = document.querySelector("#due-date-input");
-const prioritySelect = document.querySelector("#priority-select");
-const taskError = document.querySelector("#task-error");
-const taskList = document.querySelector("#task-list");
-const emptyMessage = document.querySelector("#empty-message");
-const undoBar = document.querySelector("#undo-bar");
-const undoMessage = document.querySelector("#undo-message");
-const undoButton = document.querySelector("#undo-button");
-const saveError = document.querySelector("#save-error");
-const filters = document.querySelector("#filters");
-const searchInput = document.querySelector("#search-input");
-const sortSelect = document.querySelector("#sort-select");
-const progress = document.querySelector("#progress");
-const progressText = document.querySelector("#progress-text");
-const progressBar = document.querySelector("#progress-bar");
+// ---------- 1. Message at the bottom, with Undo ----------
 
-const UNDO_TIME_MS = 8000;
-const STORAGE_KEY = "todo-app.tasks";
-const SORT_KEY = "todo-app.sort";
-const PRIORITY_ORDER = { high: 1, medium: 2, low: 3 };
-const PRIORITY_LABELS = {
-  high: "High priority",
-  medium: "Medium priority",
-  low: "Low priority",
-};
-const EMPTY_MESSAGES = {
-  all: "No tasks yet. Add your first one above.",
-  pending: "No pending tasks. Everything is done.",
-  completed: "No completed tasks yet.",
-};
+const TOAST_TIME_MS = 8000;
 
-// ---------- 2. State (the app's data) ----------
+const toast = document.querySelector("#toast");
+const toastMessage = document.querySelector("#toast-message");
+const toastButton = document.querySelector("#toast-button");
 
-// The single source of truth: the screen is always drawn from this array.
-let tasks = loadTasks();
+let undoAction = null;
+let toastTimer = null;
 
-// The last deleted task and its old position, or null when there is nothing to undo.
-let lastDeleted = null;
-let undoTimer = null;
+function showToast(message, undo = null) {
+  toastMessage.textContent = message;
+  undoAction = undo;
+  toastButton.hidden = undo === null;
+  toast.classList.add("toast--visible");
 
-// The task being edited, with the values entered so far, or null when nothing is.
-let editing = null;
-
-// Which tasks are shown: "all", "pending" or "completed".
-let currentFilter = "all";
-
-// The text in the search box. Empty means "show everything".
-let searchText = "";
-
-// The order of the list: "added", "priority" or "due".
-let currentSort = loadSort();
-
-function matchesFilter(task) {
-  if (currentFilter === "pending") return !task.completed;
-  if (currentFilter === "completed") return task.completed;
-  return true;
+  // Cancel the previous countdown, in case two messages appear quickly.
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, TOAST_TIME_MS);
 }
 
-// Compares in lower case, so "MILK" finds "Buy milk".
-function matchesSearch(task) {
-  return task.text.toLowerCase().includes(searchText.trim().toLowerCase());
-}
-
-// Tells sort() which of two tasks comes first:
-// below 0 means a, above 0 means b, and 0 means keep the order they were added in.
-function compareTasks(a, b) {
-  if (currentSort === "added") return 0;
-  if (a.completed !== b.completed) return a.completed ? 1 : -1; // finished tasks go last
-
-  if (currentSort === "priority") {
-    return (PRIORITY_ORDER[a.priority] ?? 4) - (PRIORITY_ORDER[b.priority] ?? 4);
-  }
-
-  // Tasks without a date get a date far in the future, so they come last.
-  const dateA = a.dueDate || "9999-12-31";
-  const dateB = b.dueDate || "9999-12-31";
-  if (dateA === dateB) return 0;
-  return dateA < dateB ? -1 : 1;
-}
-
-// Calculated from the state each time, so it can never be out of date.
-// filter() makes a new array, so sorting it does not change the order in "tasks".
-function getVisibleTasks() {
-  return tasks
-    .filter((task) => matchesFilter(task) && matchesSearch(task))
-    .sort(compareTasks);
-}
-
-// ---------- 3. Storage (keep the data after the page closes) ----------
-
-function isValidTask(task) {
-  return (
-    task !== null &&
-    typeof task === "object" &&
-    typeof task.id === "string" &&
-    typeof task.text === "string" &&
-    typeof task.completed === "boolean"
-  );
-}
-
-function loadTasks() {
-  try {
-    // Local storage returns null the first time, so use an empty list instead.
-    const savedTasks = JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? [];
-    return Array.isArray(savedTasks) ? savedTasks.filter(isValidTask) : [];
-  } catch (error) {
-    // Damaged data must not stop the app from opening.
-    console.error("Could not load saved tasks:", error);
-    return [];
-  }
-}
-
-function saveTasks() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-    saveError.textContent = "";
-  } catch (error) {
-    // Saving can fail if storage is full or blocked by the browser.
-    console.error("Could not save tasks:", error);
-    saveError.textContent =
-      "Your tasks could not be saved. They will be lost when you close this page.";
-  }
-}
-
-function loadSort() {
-  try {
-    const savedSort = localStorage.getItem(SORT_KEY);
-    return ["added", "priority", "due"].includes(savedSort) ? savedSort : "added";
-  } catch (error) {
-    console.error("Could not load the sort order:", error);
-    return "added";
-  }
-}
-
-function saveSort() {
-  try {
-    localStorage.setItem(SORT_KEY, currentSort);
-  } catch (error) {
-    // Sorting still works, but it will not be remembered.
-    console.error("Could not save the sort order:", error);
-  }
-}
-
-// Every action ends with this, so a change can never be shown but not saved.
-function saveAndRender() {
-  saveTasks();
-  render();
-}
-
-// ---------- 4. Actions (change the data) ----------
-
-// The time plus a random number. crypto.randomUUID() would be shorter, but browsers
-// remove it on plain http:// pages, such as when testing from a phone over Wi-Fi.
-function createId() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-function addTask(text, dueDate, priority) {
-  const task = {
-    id: createId(),
-    text: text,
-    completed: false,
-    dueDate: dueDate, // text such as "2026-12-20", or "" when there is no date
-    priority: priority, // "high", "medium", "low", or "" when there is none
-    createdAt: Date.now(),
-  };
-
-  tasks.push(task);
-  // A new task is pending, so the Completed filter would hide it.
-  if (currentFilter === "completed") currentFilter = "all";
-  // A search could hide it too.
-  if (!matchesSearch(task)) {
-    searchText = "";
-    searchInput.value = "";
-  }
-  saveAndRender();
-}
-
-function toggleTask(id) {
-  tasks = tasks.map((task) =>
-    task.id === id ? { ...task, completed: !task.completed } : task
-  );
-  saveAndRender();
-}
-
-function deleteTask(id) {
-  const index = tasks.findIndex((task) => task.id === id);
-  if (index === -1) return;
-
-  lastDeleted = { task: tasks[index], index: index };
-  tasks = tasks.filter((task) => task.id !== id);
-
-  saveAndRender();
-  showUndoBar();
-}
-
-function undoDelete() {
-  if (lastDeleted === null) return;
-
-  const { task, index } = lastDeleted;
-  // At position "index", remove 0 items and insert the task.
-  tasks.splice(index, 0, task);
-
-  saveAndRender();
-  hideUndoBar();
-  focusTask(task.id);
-}
-
-// "changes" holds only the values to replace, such as { text: "Buy milk" }.
-function updateTask(id, changes) {
-  tasks = tasks.map((task) => (task.id === id ? { ...task, ...changes } : task));
-  saveAndRender();
-}
-
-function startEditing(id) {
-  // Save a task that is already open. If its text is blank, stay there instead.
-  if (editing !== null && !saveEdit()) return;
-
-  const task = tasks.find((task) => task.id === id);
-  if (!task) return;
-
-  // Tasks saved by an older version can lack a date or priority, so use "" for them.
-  editing = {
-    id: id,
-    text: task.text,
-    dueDate: task.dueDate ?? "",
-    priority: task.priority ?? "",
-  };
-  render();
-  focusTask(id, ".task__edit-input");
-}
-
-// Returns true when the edit was saved, and false when the text was blank.
-function saveEdit() {
-  const { id, dueDate, priority } = editing;
-  const text = editing.text.trim();
-
-  if (text === "") {
-    taskList.querySelector(".task__edit-error").textContent =
-      "Enter some text, or choose Cancel.";
-    focusTask(id, ".task__edit-input");
-    return false;
-  }
-
-  editing = null;
-  updateTask(id, { text, dueDate, priority });
-  focusTask(id, '[data-action="edit"]');
-  return true;
-}
-
-function cancelEdit() {
-  const { id } = editing;
-
-  editing = null;
-  render();
-  focusTask(id, '[data-action="edit"]');
-}
-
-function setFilter(filter) {
-  // Finish an open edit first. If its text is blank, stay there instead.
-  if (editing !== null && !saveEdit()) return;
-
-  currentFilter = filter;
-  render();
-  filters.querySelector(`[data-filter="${filter}"]`).focus();
-}
-
-function setSearch(text) {
-  if (editing !== null) {
-    // Finish an open edit first. If its text is blank, undo the typing and stay there.
-    if (!saveEdit()) {
-      searchInput.value = searchText;
-      return;
-    }
-    // Saving moves focus to the task, so bring it back to the search box.
-    searchInput.focus();
-  }
-
-  searchText = text;
-  render();
-}
-
-function setSort(sort) {
-  currentSort = sort;
-  saveSort();
-  render();
-}
-
-// ---------- 5. Rendering (draw the data on the screen) ----------
-
-// Today in the user's own time zone, in the same format as dueDate: "2026-12-20".
-function getToday() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
-function createDueDate(task) {
-  const today = getToday();
-  // Dates written year-month-day are in the right order even when compared as text.
-  const isOverdue = !task.completed && task.dueDate < today;
-
-  // "T00:00" means midnight here. Without it, some time zones show the day before.
-  const date = new Date(`${task.dueDate}T00:00`).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-
-  const due = document.createElement("span");
-  due.className = isOverdue ? "task__due task__due--overdue" : "task__due";
-  due.textContent = isOverdue ? `Overdue: ${date}` : `Due ${date}`;
-  if (task.dueDate === today) due.textContent = "Due today";
-  return due;
-}
-
-function createPriority(task) {
-  const priority = document.createElement("span");
-  priority.className = `priority priority--${task.priority}`;
-  priority.textContent = PRIORITY_LABELS[task.priority];
-  return priority;
-}
-
-// The line below the task name. It stays empty when there is no priority or date.
-function createTaskInfo(task) {
-  const info = document.createElement("span");
-  info.className = "task__info";
-  if (PRIORITY_LABELS[task.priority]) info.append(createPriority(task));
-  if (task.dueDate) info.append(createDueDate(task));
-  return info;
-}
-
-// A label with a control inside it, for the edit form.
-function createField(labelText, control, name) {
-  control.className = "field__input";
-  control.value = editing[name];
-  control.dataset.field = name; // tells the input event which value changed
-
-  const field = document.createElement("label");
-  field.className = "field";
-  field.append(labelText, control);
-  return field;
-}
-
-function createButton(label, className, taskText) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `button ${className}`;
-  button.textContent = label;
-  button.dataset.action = label.toLowerCase(); // "edit", "delete", "save" or "cancel"
-  // Screen readers hear "Delete: Buy milk" instead of only "Delete".
-  button.setAttribute("aria-label", `${label}: ${taskText}`);
-  return button;
-}
-
-function createEditForm(task) {
-  const form = document.createElement("form");
-  form.className = "task__edit-form";
-
-  const input = document.createElement("input");
-  input.className = "task__edit-input";
-  input.type = "text";
-  input.value = editing.text;
-  input.dataset.field = "text";
-  input.autocomplete = "off";
-  input.setAttribute("aria-label", "Edit task");
-  input.setAttribute("aria-describedby", "edit-error");
-
-  const dueInput = document.createElement("input");
-  dueInput.type = "date";
-  dueInput.max = "9999-12-31";
-
-  // Copy the dropdown from the add form, so the choices are written in one place only.
-  const priorityInput = prioritySelect.cloneNode(true);
-  priorityInput.removeAttribute("id");
-
-  const actions = document.createElement("div");
-  actions.className = "task__actions";
-
-  const saveButton = createButton("Save", "button--primary", task.text);
-  saveButton.type = "submit"; // also makes the Enter key save
-
-  const error = document.createElement("p");
-  error.className = "task__edit-error";
-  error.id = "edit-error";
-  error.setAttribute("role", "alert");
-
-  actions.append(saveButton, createButton("Cancel", "button--quiet", task.text));
-  form.append(
-    input,
-    createField("Due date", dueInput, "dueDate"),
-    createField("Priority", priorityInput, "priority"),
-    actions,
-    error
-  );
-
-  return form;
-}
-
-function createTaskElement(task) {
-  const item = document.createElement("li");
-  item.className = "task";
-  item.dataset.id = task.id;
-
-  if (editing !== null && editing.id === task.id) {
-    item.append(createEditForm(task));
-    return item;
-  }
-
-  const label = document.createElement("label");
-  label.className = "task__label";
-
-  const checkbox = document.createElement("input");
-  checkbox.className = "task__checkbox";
-  checkbox.type = "checkbox";
-  checkbox.checked = task.completed;
-
-  const text = document.createElement("span");
-  text.className = "task__text";
-  // textContent shows typed text as plain text, so it can never run as code.
-  text.textContent = task.text;
-
-  const actions = document.createElement("div");
-  actions.className = "task__actions";
-
-  const details = document.createElement("span");
-  details.className = "task__details";
-  details.append(text);
-  if (task.dueDate || task.priority) details.append(createTaskInfo(task));
-
-  label.append(checkbox, details);
-  actions.append(
-    createButton("Edit", "button--quiet", task.text),
-    createButton("Delete", "button--danger", task.text)
-  );
-  item.append(label, actions);
-
-  return item;
-}
-
-function renderFilters() {
-  filters.querySelectorAll("[data-filter]").forEach((button) => {
-    button.setAttribute("aria-pressed", button.dataset.filter === currentFilter);
-  });
-}
-
-function renderProgress() {
-  // Uses all tasks, not only the visible ones, so filtering never changes it.
-  const completedCount = tasks.filter((task) => task.completed).length;
-
-  progress.hidden = tasks.length === 0;
-  progressText.textContent = `${completedCount} of ${tasks.length} completed`;
-  progressBar.max = tasks.length || 1; // the maximum must be more than 0
-  progressBar.value = completedCount;
-}
-
-function getEmptyMessage() {
-  if (tasks.length === 0) return EMPTY_MESSAGES.all;
-  if (searchText.trim() !== "") return `No tasks here match "${searchText.trim()}".`;
-  return EMPTY_MESSAGES[currentFilter];
-}
-
-function render() {
-  const visibleTasks = getVisibleTasks();
-
-  taskList.replaceChildren(...visibleTasks.map(createTaskElement));
-  emptyMessage.hidden = visibleTasks.length > 0;
-  emptyMessage.textContent = getEmptyMessage();
-
-  renderFilters();
-  renderProgress();
-}
-
-// render() creates new elements, so keyboard focus must be put back afterwards.
-// It focuses the checkbox unless another part of the task is asked for.
-function focusTask(id, selector = ".task__checkbox", options = {}) {
-  const element = taskList.querySelector(`[data-id="${id}"] ${selector}`);
-  // A filter can hide the task, for example after ticking it under "Pending".
-  if (element) element.focus(options);
-  else taskList.focus({ preventScroll: true });
-}
-
-function showUndoBar() {
-  undoMessage.textContent = `Deleted "${lastDeleted.task.text}"`;
-  undoBar.hidden = false;
-  undoButton.focus();
-
-  // Cancel the previous countdown, in case two tasks are deleted quickly.
-  clearTimeout(undoTimer);
-  undoTimer = setTimeout(hideUndoBar, UNDO_TIME_MS);
-}
-
-function hideUndoBar() {
+function hideToast() {
   // Hiding a focused button would lose the keyboard user's place.
-  if (document.activeElement === undoButton) {
-    taskList.focus({ preventScroll: true });
-  }
+  if (document.activeElement === toastButton) focusTitle();
 
-  clearTimeout(undoTimer);
-  undoBar.hidden = true;
-  lastDeleted = null;
+  clearTimeout(toastTimer);
+  toast.classList.remove("toast--visible");
+  toastMessage.textContent = "";
+  toastButton.hidden = true;
+  undoAction = null;
 }
 
-// ---------- 6. Events (react to the user) ----------
+toastButton.addEventListener("click", () => {
+  const undo = undoAction;
+  hideToast();
+  if (undo) undo();
+});
 
-taskForm.addEventListener("submit", (event) => {
+// ---------- 2. Quick add ----------
+
+const quickAddError = document.querySelector("#quick-add-error");
+
+quickAdd.addEventListener("submit", (event) => {
   // Stop the browser's default behaviour, which is to reload the page.
   event.preventDefault();
 
-  const text = taskInput.value.trim();
-
+  const text = quickAddInput.value.trim();
   if (text === "") {
-    taskError.textContent = "Enter a task first.";
-    taskInput.focus();
+    quickAddError.textContent = "Enter a task first.";
+    quickAddInput.focus();
     return;
   }
 
-  addTask(text, dueDateInput.value, prioritySelect.value);
-  taskForm.reset();
-  taskError.textContent = "";
-  taskInput.focus();
+  // A new task is pending, so the Completed filter would hide it.
+  if (currentFilter === "completed") currentFilter = "all";
+  addTask({ ...getNewTaskValues(), text });
+  quickAdd.reset();
+  quickAddInput.focus();
 });
 
 // Remove the error as soon as the user starts typing.
-taskInput.addEventListener("input", () => {
+quickAddInput.addEventListener("input", () => {
+  quickAddError.textContent = "";
+});
+
+// ---------- 3. Windows (dialogs) ----------
+
+let returnFocusTo = null;
+
+function openDialog(dialog) {
+  returnFocusTo = document.activeElement?.dataset.focus ?? null;
+  dialog.showModal();
+}
+
+// After a window closes, go back to the control that opened it.
+document.querySelectorAll("dialog").forEach((dialog) => {
+  dialog.addEventListener("close", () => {
+    if (returnFocusTo && !focusControl(returnFocusTo)) focusTitle();
+    returnFocusTo = null;
+  });
+});
+
+// Deleting moves focus to Undo, so the window must not take it back.
+function closeDialogWithoutFocus(dialog) {
+  returnFocusTo = null;
+  dialog.close();
+}
+
+// ---------- 4. Task window ----------
+
+const taskDialog = document.querySelector("#task-dialog");
+const taskForm = document.querySelector("#task-form");
+const taskText = document.querySelector("#task-text");
+const taskNotes = document.querySelector("#task-notes");
+const taskDue = document.querySelector("#task-due");
+const taskRepeat = document.querySelector("#task-repeat");
+const taskPriority = document.querySelector("#task-priority");
+const taskListSelect = document.querySelector("#task-list-select");
+const taskError = document.querySelector("#task-error");
+const stepsList = document.querySelector("#steps-list");
+const stepInput = document.querySelector("#step-input");
+
+let openTaskId = null; // null means the window is adding a new task
+let openSteps = []; // a copy, so Cancel can throw the changes away
+
+function openTaskDialog(id, newValues = {}) {
+  const task = id ? findTask(id) : cleanTask({ id: "", text: "", ...newValues });
+  if (!task) return;
+
+  openTaskId = id;
+  openSteps = task.steps.map((step) => ({ ...step }));
+
+  taskListSelect.replaceChildren(
+    new Option("No list", ""),
+    ...lists.map((list) => new Option(list.name, list.id))
+  );
+  taskText.value = task.text;
+  taskNotes.value = task.notes;
+  taskDue.value = task.dueDate;
+  taskRepeat.value = task.repeat;
+  taskPriority.value = task.priority;
+  taskListSelect.value = findList(task.listId) ? task.listId : "";
+  taskError.textContent = "";
+  stepInput.value = "";
+
+  document.querySelector("#task-dialog-title").textContent = id ? "Edit task" : "New task";
+  document.querySelector("#task-delete").hidden = !id;
+  renderSteps();
+  openDialog(taskDialog);
+  taskText.focus();
+}
+
+function renderSteps() {
+  stepsList.replaceChildren(
+    ...openSteps.map((step, index) =>
+      el(
+        "li",
+        { className: "steps__item" },
+        el("input", {
+          className: "check",
+          type: "checkbox",
+          checked: step.done,
+          "aria-label": `Step done: ${step.text}`,
+          dataset: { step: index },
+        }),
+        el("span", { className: step.done ? "steps__text steps__text--done" : "steps__text" }, step.text),
+        el(
+          "button",
+          {
+            className: "icon-button",
+            type: "button",
+            "aria-label": `Remove step: ${step.text}`,
+            dataset: { action: "remove-step", step: index },
+          },
+          icon("close")
+        )
+      )
+    )
+  );
+}
+
+function addStep() {
+  const text = stepInput.value.trim();
+  if (text !== "") {
+    openSteps.push({ text, done: false });
+    stepInput.value = "";
+    renderSteps();
+  }
+  stepInput.focus();
+}
+
+stepInput.addEventListener("keydown", (event) => {
+  // Enter adds the step instead of saving the whole task.
+  if (event.key !== "Enter" || event.isComposing) return;
+  event.preventDefault();
+  addStep();
+});
+
+stepsList.addEventListener("change", (event) => {
+  const index = Number(event.target.dataset.step);
+  openSteps[index].done = event.target.checked;
+  renderSteps();
+  stepsList.querySelector(`input[data-step="${index}"]`).focus();
+});
+
+taskForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+
+  const text = taskText.value.trim();
+  if (text === "") {
+    taskError.textContent = "Enter a name for the task.";
+    taskText.focus();
+    return;
+  }
+  if (taskDue.validity.badInput || taskDue.validity.rangeOverflow) {
+    taskError.textContent = "Enter a complete due date, or clear it.";
+    taskDue.focus();
+    return;
+  }
+  if (taskRepeat.value !== "" && taskDue.value === "") {
+    taskError.textContent = "Choose a due date, so the task knows when to repeat.";
+    taskDue.focus();
+    return;
+  }
+
+  // Keep a step that was typed but not added yet.
+  if (stepInput.value.trim() !== "") addStep();
+
+  const values = {
+    text,
+    notes: taskNotes.value.trim(),
+    dueDate: taskDue.value,
+    repeat: taskRepeat.value,
+    priority: taskPriority.value,
+    listId: taskListSelect.value,
+    steps: openSteps,
+  };
+
+  // If another tab deleted the task meanwhile, save it as a new one.
+  if (openTaskId && findTask(openTaskId)) {
+    updateTask(openTaskId, values);
+  } else {
+    if (currentFilter === "completed") currentFilter = "all";
+    const task = addTask(values);
+    // The new task may belong to another page, so say that it worked.
+    if (!view.querySelector(`[data-id="${CSS.escape(task.id)}"]`)) showToast(`Added "${text}"`);
+    quickAdd.reset();
+    quickAddError.textContent = "";
+  }
+  taskDialog.close();
+});
+
+taskForm.addEventListener("input", () => {
   taskError.textContent = "";
 });
 
-// One listener on the list handles every task, including tasks added later.
-taskList.addEventListener("change", (event) => {
-  if (!event.target.matches(".task__checkbox")) return;
+function deleteTask(id) {
+  const task = findTask(id);
+  if (!task) return;
 
-  const id = event.target.closest(".task").dataset.id;
-  toggleTask(id);
-  // Sorting can move a ticked task to the end. Do not scroll the page after it.
-  focusTask(id, ".task__checkbox", { preventScroll: true });
-});
+  const undo = removeTasks((other) => other.id === id);
+  showToast(`Deleted "${task.text}"`, () => {
+    undo();
+    if (!focusControl(`open-${id}`)) focusTitle();
+  });
+  toastButton.focus();
+}
 
-taskList.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-action]");
-  if (!button) return;
+// ---------- 5. List window ----------
 
-  const id = button.closest(".task").dataset.id;
-  const action = button.dataset.action;
+const listDialog = document.querySelector("#list-dialog");
+const listForm = document.querySelector("#list-form");
+const listName = document.querySelector("#list-name");
+const listError = document.querySelector("#list-error");
 
-  if (action === "edit") startEditing(id);
-  if (action === "cancel") cancelEdit();
-  if (action === "delete") deleteTask(id);
-  // "save" is handled by the submit event below, together with the Enter key.
-});
+let openListId = null; // null means the window is adding a new list
 
-taskList.addEventListener("submit", (event) => {
+function openListDialog(id) {
+  const list = id ? findList(id) : { name: "", color: LIST_COLORS[lists.length % LIST_COLORS.length] };
+
+  openListId = id;
+  listName.value = list.name;
+  listError.textContent = "";
+  document.querySelector("#list-dialog-title").textContent = id ? "Edit list" : "New list";
+  document.querySelector("#list-delete").hidden = !id;
+  document.querySelector("#list-delete-hint").hidden = !id;
+  document.querySelector("#list-colors").replaceChildren(
+    ...LIST_COLORS.map((color) =>
+      el("input", {
+        className: `swatch color-${color}`,
+        type: "radio",
+        name: "list-color",
+        value: color,
+        checked: color === list.color,
+        title: color,
+        "aria-label": color,
+      })
+    )
+  );
+  openDialog(listDialog);
+  listName.focus();
+}
+
+listForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  saveEdit();
-});
 
-// Remember unfinished changes, so redrawing the list does not lose them.
-taskList.addEventListener("input", (event) => {
-  const field = event.target.dataset.field; // "text", "dueDate" or "priority"
-  if (!field) return;
-
-  editing[field] = event.target.value;
-  if (field === "text") taskList.querySelector(".task__edit-error").textContent = "";
-});
-
-taskList.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && event.target.closest(".task__edit-form")) {
-    cancelEdit();
+  const name = listName.value.trim();
+  if (name === "") {
+    listError.textContent = "Enter a name for the list.";
+    listName.focus();
+    return;
   }
+
+  const values = { name, color: listForm.elements["list-color"].value };
+  if (openListId && findList(openListId)) {
+    updateList(openListId, values);
+  } else {
+    const list = addList(values);
+    location.hash = `#list/${encodeURIComponent(list.id)}`;
+  }
+  listDialog.close();
 });
 
-undoButton.addEventListener("click", undoDelete);
-
-filters.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-filter]");
-  if (button) setFilter(button.dataset.filter);
+listName.addEventListener("input", () => {
+  listError.textContent = "";
 });
 
-searchInput.addEventListener("input", () => setSearch(searchInput.value));
+function deleteOpenList() {
+  const list = findList(openListId);
+  closeDialogWithoutFocus(listDialog);
+  if (!list) return; // another tab already deleted it
 
-sortSelect.addEventListener("change", () => setSort(sortSelect.value));
+  const undo = removeList(list.id);
+  // That page no longer exists, so change the address too.
+  history.replaceState(null, "", "#all");
+  render();
+  showToast(`Deleted list "${list.name}"`, undo);
+  toastButton.focus();
+}
 
-// Runs when another tab changes the tasks, so two open tabs do not overwrite each other.
-window.addEventListener("storage", (event) => {
-  if (event.key !== STORAGE_KEY && event.key !== null) return;
+// ---------- 6. Backup ----------
 
-  tasks = loadTasks();
-  // Redrawing now would interrupt typing. The list is redrawn when the edit ends.
-  const isStillEditing =
-    editing !== null && getVisibleTasks().some((task) => task.id === editing.id);
-  if (isStillEditing) return;
+function saveBackup() {
+  const file = new Blob([createBackup()], { type: "application/json" });
+  const link = el("a", {
+    href: URL.createObjectURL(file),
+    download: `todo-backup-${getToday()}.json`,
+  });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  showToast("Backup saved to your downloads");
+}
 
-  // The other tab may have deleted the task that was being edited here.
-  editing = null;
+async function openBackup(input) {
+  const [file] = input.files;
+  if (!file) return;
+
+  const added = restoreBackup(await file.text());
+  if (added === null) showToast("That file is not a To-Do List backup.");
+  else if (added === 0) showToast("Nothing to add. You already have every task in this backup.");
+  else showToast(`Added ${countTasks(added)} from the backup`);
+  input.value = ""; // lets the same file be chosen again
+}
+
+// ---------- 7. Menu on phones ----------
+
+const sidebar = document.querySelector("#sidebar");
+const backdrop = document.querySelector("#backdrop");
+const menuButton = document.querySelector("#menu-button");
+const wideScreen = window.matchMedia("(min-width: 900px)");
+
+function setMenuOpen(isOpen) {
+  if (sidebar.classList.contains("sidebar--open") === isOpen) return;
+
+  sidebar.classList.toggle("sidebar--open", isOpen);
+  backdrop.hidden = !isOpen;
+  menuButton.setAttribute("aria-expanded", String(isOpen));
+  // "inert" stops clicks and the Tab key from reaching the page behind the menu.
+  document.querySelector("#main").inert = isOpen;
+  document.querySelector("#topbar").inert = isOpen;
+
+  if (isOpen) sidebar.querySelector("a, button").focus();
+  else if (!wideScreen.matches) menuButton.focus();
+}
+
+menuButton.addEventListener("click", () => setMenuOpen(true));
+backdrop.addEventListener("click", () => setMenuOpen(false));
+wideScreen.addEventListener("change", () => setMenuOpen(false));
+
+// ---------- 8. Clicks ----------
+
+// Every button with data-action="..." runs the function with the same name here.
+const ACTIONS = {
+  "new-task": () => {
+    setMenuOpen(false);
+    openTaskDialog(null, getNewTaskValues());
+  },
+  "more-options": () =>
+    openTaskDialog(null, { ...getNewTaskValues(), text: quickAddInput.value.trim() }),
+  "edit-task": (button) => openTaskDialog(button.dataset.id),
+  "delete-task": (button) => deleteTask(button.dataset.id),
+  "delete-open-task": () => {
+    closeDialogWithoutFocus(taskDialog);
+    deleteTask(openTaskId);
+  },
+  "add-step": addStep,
+  "remove-step": (button) => {
+    openSteps.splice(Number(button.dataset.step), 1);
+    renderSteps();
+    stepInput.focus();
+  },
+  "new-list": () => {
+    setMenuOpen(false);
+    openListDialog(null);
+  },
+  "edit-list": () => openListDialog(getRoute().detail),
+  "delete-open-list": deleteOpenList,
+  "close-dialog": (button) => button.closest("dialog").close(),
+  filter: (button) => {
+    currentFilter = button.dataset.filter;
+    render();
+  },
+  "pick-day": (button) => {
+    // replaceState keeps the Back button useful: one step, not one per day clicked.
+    history.replaceState(null, "", `#calendar/${button.dataset.day}`);
+    render();
+  },
+  "save-backup": saveBackup,
+  "clear-completed": () => {
+    const count = tasks.filter((task) => task.completed).length;
+    const undo = removeTasks((task) => task.completed);
+    showToast(`Deleted ${countTasks(count)}`, undo);
+    toastButton.focus();
+  },
+};
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-action]");
+  if (button) ACTIONS[button.dataset.action](button);
+
+  // Choosing a page in the menu closes it on phones, even if it is the current page.
+  if (event.target.closest("#sidebar a")) setMenuOpen(false);
+});
+
+document.querySelector("#theme-button").addEventListener("click", () => {
+  setTheme(getTheme() === "dark" ? "light" : "dark");
   render();
 });
 
-// ---------- 7. Start the app ----------
+// ---------- 9. Other changes ----------
 
-sortSelect.value = currentSort;
+document.addEventListener("change", (event) => {
+  const input = event.target;
+
+  if (input.dataset.toggle) {
+    const task = findTask(input.dataset.toggle);
+    if (input.checked) {
+      const undo = completeTask(task.id);
+      const next = task.repeat && task.dueDate ? getNextDate(task.dueDate, task.repeat) : null;
+      showToast(next ? `Done. Next: ${describeDate(next)}` : `Completed "${task.text}"`, undo);
+    } else {
+      reopenTask(task.id);
+      hideToast(); // its Undo would no longer make sense
+    }
+  }
+  if (input.name === "theme") setTheme(input.value);
+  if (input.id === "backup-file") openBackup(input);
+});
+
+sortSelect.addEventListener("change", () => {
+  currentSort = sortSelect.value;
+  writeStorage(SORT_KEY, currentSort);
+  render();
+});
+
+const searchInput = document.querySelector("#search-input");
+
+searchInput.addEventListener("input", () => {
+  searchText = searchInput.value;
+  render();
+});
+
+// ---------- 10. Keyboard ----------
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") setMenuOpen(false);
+
+  const isTyping = event.target.matches("input:not([type=checkbox], [type=radio]), textarea, select");
+  const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+  if (isTyping || hasModifier || document.querySelector("dialog[open]")) return;
+
+  if (event.key === "/") {
+    event.preventDefault();
+    setMenuOpen(false);
+    searchInput.focus();
+  }
+  if (event.key.toLowerCase() === "n") {
+    event.preventDefault();
+    ACTIONS["new-task"]();
+  }
+});
+
+// ---------- 11. Changes from outside this page ----------
+
+// The address changed, so another page was chosen.
+window.addEventListener("hashchange", () => {
+  searchText = "";
+  searchInput.value = "";
+  quickAddError.textContent = "";
+  render();
+  window.scrollTo(0, 0);
+  focusTitle();
+});
+
+// Another tab changed something, so two open tabs do not overwrite each other.
+window.addEventListener("storage", () => {
+  tasks = loadTasks();
+  lists = loadLists();
+  currentSort = loadSort();
+  themeChoice = loadTheme();
+  showTheme();
+  render();
+});
+
+// "Today" is different after midnight, so redraw when the user comes back.
+let lastDrawnDay = getToday();
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || lastDrawnDay === getToday()) return;
+  lastDrawnDay = getToday();
+  render();
+});
+
+// ---------- 12. Start the app ----------
+
 render();

@@ -1,47 +1,51 @@
 # To-Do List
 
-A responsive to-do list built with plain HTML, CSS and JavaScript. No installation, framework or server is needed.
+A responsive to-do app built with plain HTML, CSS and JavaScript. No installation, framework or server is needed.
+
+**Live app:** https://muhammadumair112233.github.io/-to-do-app/
 
 ## Features
 
-- Add, edit, complete and delete tasks
-- Optional due dates, with overdue tasks highlighted
-- Optional high, medium or low priority
-- Undo the last delete (for 8 seconds)
-- Filter by All, Pending or Completed
-- Search tasks by name
-- Sort by order added, priority or due date
+- **Home:** today's progress, the next 7 days, overdue and upcoming tasks, and progress for each list
+- **Today, Upcoming, Calendar, Important and All tasks** pages
+- **Lists** with your own names and colours
+- **Tasks** with notes, steps, due date, priority and repeat (daily, Monday to Friday, weekly or monthly)
+- Search, filter (all, pending, completed) and sort (order added, priority, due date)
+- Undo for deleting and completing
 - Light and dark mode, following your device until you choose one
-- Progress text and bar
-- Automatic saving in the browser's local storage
+- Automatic saving in the browser, with backup and restore files
 - Works on phones and desktops, and with only a keyboard
 
 ## How to run
 
 Open `index.html` in a modern browser.
 
-## Keyboard
+## Keyboard shortcuts
 
 | Key | Action |
 |---|---|
-| Tab / Shift+Tab | Move between controls |
-| Enter | Add a task, or save an edit |
+| N | New task |
+| / | Search |
+| Enter | Add or save |
 | Space | Tick or untick a task |
-| Escape | Cancel an edit |
+| Escape | Close a window or the menu |
 
 ## Project structure
 
 ```
 todo-app/
 │
-├── index.html        Page structure
+├── index.html        Page structure and icons
 ├── css/
-│   └── style.css     Appearance and responsive layout
+│   └── style.css     Colours, layout and responsive design
 ├── js/
-│   ├── script.js     Data, saving and behaviour
-│   └── theme.js      Light and dark mode
+│   ├── theme.js      Light and dark mode
+│   ├── data.js       Tasks and lists: saving, loading and changing them
+│   ├── views.js      Draws each page from the data
+│   └── script.js     Reacts to clicks, typing and the keyboard
 ├── assets/
-│   └── images/       For future images (empty)
+│   └── images/
+│       └── favicon.svg
 └── README.md
 ```
 
@@ -50,17 +54,14 @@ todo-app/
 Every feature follows the same path:
 
 ```
-User action -> change the state -> save tasks if they changed -> redraw the screen
+User action (script.js) -> change the data and save it (data.js) -> redraw the screen (views.js)
 ```
 
-The `tasks` array in `script.js` is the single source of truth. `render()` draws the screen from it.
+The `tasks` and `lists` arrays in `data.js` are the single source of truth. The address decides the page, for example `#today` or `#list/work`, so the browser's Back button works.
 
 ## Limitations
 
-- Tasks are stored in one browser on one device. They do not sync.
+- Tasks are stored in one browser on one device. They do not sync. Use Settings > Backup to move them.
 - Clearing the browser's site data deletes them.
-- Saved tasks are not encrypted, so do not store passwords or other secrets.
-
-## Ideas for version 2
-
-Drag-and-drop ordering, repeating tasks, and categories.
+- Saved tasks and backup files are not encrypted, so do not store passwords or other secrets.
+- There are no reminders or notifications.
