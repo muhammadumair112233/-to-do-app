@@ -9,6 +9,7 @@ A responsive to-do list built with plain HTML, CSS and JavaScript. No installati
 - Undo the last delete (for 8 seconds)
 - Filter by All, Pending or Completed
 - Search tasks by name
+- Light and dark mode, following your device until you choose one
 - Progress text and bar
 - Automatic saving in the browser's local storage
 - Works on phones and desktops, and with only a keyboard
@@ -35,7 +36,8 @@ todo-app/
 ├── css/
 │   └── style.css     Appearance and responsive layout
 ├── js/
-│   └── script.js     Data, saving and behaviour
+│   ├── script.js     Data, saving and behaviour
+│   └── theme.js      Light and dark mode
 ├── assets/
 │   └── images/       For future images (empty)
 └── README.md
@@ -59,4 +61,4 @@ The `tasks` array in `script.js` is the single source of truth. `render()` draws
 
 ## Ideas for version 2
 
-Priorities, dark mode, and drag-and-drop ordering.
+Priorities and drag-and-drop ordering.

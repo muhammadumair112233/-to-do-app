@@ -5,13 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="A simple to-do list to add, track and complete your tasks.">
   <title>To-Do List</title>
+  <!-- In the head, so the right theme is ready before the page is drawn -->
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <main class="app">
 
     <header class="app__header">
-      <h1 class="app__title">To-Do List</h1>
+      <div class="app__title-row">
+        <h1 class="app__title">To-Do List</h1>
+        <button class="button button--quiet" id="theme-button" type="button">Dark mode</button>
+      </div>
 
       <!-- JavaScript fills in the numbers, and hides this while there are no tasks -->
       <div class="progress" id="progress" hidden>
