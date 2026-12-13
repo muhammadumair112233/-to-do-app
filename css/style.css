@@ -56,7 +56,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -183,7 +184,7 @@ input {
 
 .task-form__input,
 .task__edit-input,
-.due-field__input,
+.field__input,
 .search-input {
   width: 100%;
   min-height: var(--control-height);
@@ -199,7 +200,7 @@ input {
   opacity: 1;
 }
 
-.due-field {
+.field {
   display: flex;
   flex-shrink: 0;
   align-items: center;
@@ -207,7 +208,7 @@ input {
   color: var(--color-text-muted);
 }
 
-.due-field__input {
+.field__input {
   flex: 1;
   width: auto;
   min-width: 0;
@@ -322,10 +323,35 @@ input {
   text-decoration: line-through;
 }
 
-.task__due {
-  display: block;
+/* The line below the task name: priority and due date */
+.task__info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
   color: var(--color-text-muted);
   font-size: 0.875rem;
+}
+
+.priority {
+  padding: 0 8px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.priority--high {
+  background-color: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.priority--medium {
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.priority--low {
+  background-color: var(--color-page);
 }
 
 .task__due--overdue {
@@ -347,9 +373,7 @@ input {
 }
 
 .task__edit-input {
-  flex: 1 1 200px;
-  width: auto;
-  min-width: 0;
+  flex: 1 1 100%; /* a full row, with the other controls below it */
 }
 
 .task__edit-error {
@@ -426,10 +450,11 @@ input {
   }
 
   .task-form__row {
-    flex-direction: row;
+    flex-flow: row wrap; /* the input fills the first row, the rest share the second */
+    column-gap: 16px;
   }
 
   .task-form__row .button {
-    flex-shrink: 0;
+    margin-left: auto;
   }
 }

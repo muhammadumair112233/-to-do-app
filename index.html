@@ -36,9 +36,18 @@
           autocomplete="off"
           aria-describedby="task-error"
         >
-        <label class="due-field">
+        <label class="field">
           Due date
-          <input class="due-field__input" id="due-date-input" type="date" max="9999-12-31">
+          <input class="field__input" id="due-date-input" type="date" max="9999-12-31">
+        </label>
+        <label class="field">
+          Priority
+          <select class="field__input" id="priority-select">
+            <option value="">None</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
         </label>
         <button class="button button--primary" type="submit">Add task</button>
       </div>

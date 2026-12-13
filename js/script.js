@@ -3,6 +3,7 @@
 const taskForm = document.querySelector("#task-form");
 const taskInput = document.querySelector("#task-input");
 const dueDateInput = document.querySelector("#due-date-input");
+const prioritySelect = document.querySelector("#priority-select");
 const taskError = document.querySelector("#task-error");
 const taskList = document.querySelector("#task-list");
 const emptyMessage = document.querySelector("#empty-message");
@@ -18,6 +19,11 @@ const progressBar = document.querySelector("#progress-bar");
 
 const UNDO_TIME_MS = 8000;
 const STORAGE_KEY = "todo-app.tasks";
+const PRIORITY_LABELS = {
+  high: "High priority",
+  medium: "Medium priority",
+  low: "Low priority",
+};
 const EMPTY_MESSAGES = {
   all: "No tasks yet. Add your first one above.",
   pending: "No pending tasks. Everything is done.",
@@ -33,7 +39,7 @@ let tasks = loadTasks();
 let lastDeleted = null;
 let undoTimer = null;
 
-// The task being edited, with the text and date entered so far, or null when nothing is.
+// The task being edited, with the values entered so far, or null when nothing is.
 let editing = null;
 
 // Which tasks are shown: "all", "pending" or "completed".
@@ -108,12 +114,13 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function addTask(text, dueDate) {
+function addTask(text, dueDate, priority) {
   const task = {
     id: createId(),
     text: text,
     completed: false,
     dueDate: dueDate, // text such as "2026-12-20", or "" when there is no date
+    priority: priority, // "high", "medium", "low", or "" when there is none
     createdAt: Date.now(),
   };
 
@@ -158,10 +165,9 @@ function undoDelete() {
   focusTask(task.id);
 }
 
-function updateTask(id, text, dueDate) {
-  tasks = tasks.map((task) =>
-    task.id === id ? { ...task, text: text, dueDate: dueDate } : task
-  );
+// "changes" holds only the values to replace, such as { text: "Buy milk" }.
+function updateTask(id, changes) {
+  tasks = tasks.map((task) => (task.id === id ? { ...task, ...changes } : task));
   saveAndRender();
 }
 
@@ -172,15 +178,20 @@ function startEditing(id) {
   const task = tasks.find((task) => task.id === id);
   if (!task) return;
 
-  // Tasks saved before due dates existed have no dueDate, so use "" for them.
-  editing = { id: id, text: task.text, dueDate: task.dueDate ?? "" };
+  // Tasks saved by an older version can lack a date or priority, so use "" for them.
+  editing = {
+    id: id,
+    text: task.text,
+    dueDate: task.dueDate ?? "",
+    priority: task.priority ?? "",
+  };
   render();
   focusTask(id, ".task__edit-input");
 }
 
 // Returns true when the edit was saved, and false when the text was blank.
 function saveEdit() {
-  const { id, dueDate } = editing;
+  const { id, dueDate, priority } = editing;
   const text = editing.text.trim();
 
   if (text === "") {
@@ -191,7 +202,7 @@ function saveEdit() {
   }
 
   editing = null;
-  updateTask(id, text, dueDate);
+  updateTask(id, { text, dueDate, priority });
   focusTask(id, '[data-action="edit"]');
   return true;
 }
@@ -257,6 +268,34 @@ function createDueDate(task) {
   return due;
 }
 
+function createPriority(task) {
+  const priority = document.createElement("span");
+  priority.className = `priority priority--${task.priority}`;
+  priority.textContent = PRIORITY_LABELS[task.priority];
+  return priority;
+}
+
+// The line below the task name. It stays empty when there is no priority or date.
+function createTaskInfo(task) {
+  const info = document.createElement("span");
+  info.className = "task__info";
+  if (PRIORITY_LABELS[task.priority]) info.append(createPriority(task));
+  if (task.dueDate) info.append(createDueDate(task));
+  return info;
+}
+
+// A label with a control inside it, for the edit form.
+function createField(labelText, control, name) {
+  control.className = "field__input";
+  control.value = editing[name];
+  control.dataset.field = name; // tells the input event which value changed
+
+  const field = document.createElement("label");
+  field.className = "field";
+  field.append(labelText, control);
+  return field;
+}
+
 function createButton(label, className, taskText) {
   const button = document.createElement("button");
   button.type = "button";
@@ -276,19 +315,18 @@ function createEditForm(task) {
   input.className = "task__edit-input";
   input.type = "text";
   input.value = editing.text;
+  input.dataset.field = "text";
   input.autocomplete = "off";
   input.setAttribute("aria-label", "Edit task");
   input.setAttribute("aria-describedby", "edit-error");
 
-  const dueField = document.createElement("label");
-  dueField.className = "due-field";
-
   const dueInput = document.createElement("input");
-  dueInput.className = "due-field__input";
   dueInput.type = "date";
   dueInput.max = "9999-12-31";
-  dueInput.value = editing.dueDate;
-  dueField.append("Due date", dueInput);
+
+  // Copy the dropdown from the add form, so the choices are written in one place only.
+  const priorityInput = prioritySelect.cloneNode(true);
+  priorityInput.removeAttribute("id");
 
   const actions = document.createElement("div");
   actions.className = "task__actions";
@@ -302,7 +340,13 @@ function createEditForm(task) {
   error.setAttribute("role", "alert");
 
   actions.append(saveButton, createButton("Cancel", "button--quiet", task.text));
-  form.append(input, dueField, actions, error);
+  form.append(
+    input,
+    createField("Due date", dueInput, "dueDate"),
+    createField("Priority", priorityInput, "priority"),
+    actions,
+    error
+  );
 
   return form;
 }
@@ -336,7 +380,7 @@ function createTaskElement(task) {
   const details = document.createElement("span");
   details.className = "task__details";
   details.append(text);
-  if (task.dueDate) details.append(createDueDate(task));
+  if (task.dueDate || task.priority) details.append(createTaskInfo(task));
 
   label.append(checkbox, details);
   actions.append(
@@ -425,7 +469,7 @@ taskForm.addEventListener("submit", (event) => {
     return;
   }
 
-  addTask(text, dueDateInput.value);
+  addTask(text, dueDateInput.value, prioritySelect.value);
   taskForm.reset();
   taskError.textContent = "";
   taskInput.focus();
@@ -465,11 +509,11 @@ taskList.addEventListener("submit", (event) => {
 
 // Remember unfinished changes, so redrawing the list does not lose them.
 taskList.addEventListener("input", (event) => {
-  if (event.target.matches(".due-field__input")) editing.dueDate = event.target.value;
-  if (!event.target.matches(".task__edit-input")) return;
+  const field = event.target.dataset.field; // "text", "dueDate" or "priority"
+  if (!field) return;
 
-  editing.text = event.target.value;
-  taskList.querySelector(".task__edit-error").textContent = "";
+  editing[field] = event.target.value;
+  if (field === "text") taskList.querySelector(".task__edit-error").textContent = "";
 });
 
 taskList.addEventListener("keydown", (event) => {
