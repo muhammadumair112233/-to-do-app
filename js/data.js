@@ -15,6 +15,8 @@ const LIST_COLORS = ["green", "teal", "blue", "violet", "pink", "red", "orange",
 const STARTER_LISTS = [
   { id: "personal", name: "Personal", color: "green" },
   { id: "work", name: "Work", color: "blue" },
+  { id: "study", name: "Study", color: "violet" },
+  { id: "health", name: "Health", color: "red" },
   { id: "shopping", name: "Shopping", color: "orange" },
 ];
 
@@ -119,6 +121,7 @@ function cleanTask(saved) {
     repeat: REPEATS.includes(saved.repeat) ? saved.repeat : "",
     listId: typeof saved.listId === "string" ? saved.listId : "",
     notes: typeof saved.notes === "string" ? saved.notes : "",
+    sample: saved.sample === true, // one of the example tasks
     steps: steps
       .filter((step) => step !== null && typeof step === "object" && typeof step.text === "string")
       .map((step) => ({ text: step.text, done: step.done === true })),
@@ -262,6 +265,19 @@ function completeTask(id) {
   };
 }
 
+function moveToToday(shouldMove) {
+  const oldDates = new Map(tasks.filter(shouldMove).map((task) => [task.id, task.dueDate]));
+  const setDates = (getDate) => {
+    tasks = tasks.map((task) =>
+      oldDates.has(task.id) ? { ...task, dueDate: getDate(task.id) } : task
+    );
+    saveAndRender();
+  };
+
+  setDates(() => getToday());
+  return () => setDates((id) => oldDates.get(id));
+}
+
 function reopenTask(id) {
   updateTask(id, { completed: false, completedAt: 0 });
 }
@@ -299,7 +315,63 @@ function removeList(id) {
   };
 }
 
-// ---------- 8. Backup ----------
+// ---------- 8. Understanding quick add ----------
+
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const REPEAT_WORDS = { day: "daily", weekday: "weekdays", week: "weekly", month: "monthly" };
+
+// Each rule looks only at the end of the text and returns the values it found,
+// or null when the words mean nothing special.
+const QUICK_RULES = [
+  [/\s+today$/i, () => ({ dueDate: getToday() })],
+  [/\s+tomorrow$/i, () => ({ dueDate: addDays(getToday(), 1) })],
+  [/\s+next week$/i, () => ({ dueDate: addDays(getToday(), 7) })],
+  [/\s+in (\d{1,3}) days?$/i, ([, days]) => ({ dueDate: addDays(getToday(), Number(days)) })],
+  [
+    /\s+(?:on )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i,
+    ([, name]) => {
+      const today = getToday();
+      const days = (WEEKDAYS.indexOf(name.toLowerCase()) - toDate(today).getDay() + 7) % 7;
+      return { dueDate: addDays(today, days || 7) };
+    },
+  ],
+  [/\s+every (day|weekday|week|month)$/i, ([, word]) => ({ repeat: REPEAT_WORDS[word.toLowerCase()] })],
+  [/\s+!(high|medium|low)$/i, ([, priority]) => ({ priority: priority.toLowerCase() })],
+  [
+    /\s+#(\S+)$/,
+    ([, name]) => {
+      const simplify = (text) => text.toLowerCase().replace(/\s+/g, "");
+      const list = lists.find((other) => simplify(other.name) === simplify(name));
+      return list ? { listId: list.id } : null;
+    },
+  ],
+];
+
+// "Pay rent tomorrow !high #personal" becomes
+// { text: "Pay rent", dueDate: "2026-12-21", priority: "high", listId: "personal" }.
+function readQuickAdd(input) {
+  let text = input.trim();
+  let values = {};
+  let found = true;
+
+  // Keep taking words off the end until no rule matches.
+  while (found) {
+    found = false;
+    for (const [pattern, getValues] of QUICK_RULES) {
+      const match = text.match(pattern);
+      const newValues = match && match.index > 0 ? getValues(match) : null;
+      if (newValues) {
+        values = { ...newValues, ...values };
+        text = text.slice(0, match.index);
+        found = true;
+        break;
+      }
+    }
+  }
+  return { ...values, text };
+}
+
+// ---------- 9. Backup ----------
 
 function createBackup() {
   return JSON.stringify({ app: "todo-app", version: 1, lists, tasks }, null, 2);

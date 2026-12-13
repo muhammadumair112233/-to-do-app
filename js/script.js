@@ -56,14 +56,32 @@ quickAdd.addEventListener("submit", (event) => {
 
   // A new task is pending, so the Completed filter would hide it.
   if (currentFilter === "completed") currentFilter = "all";
-  addTask({ ...getNewTaskValues(), text });
   quickAdd.reset();
+  addFromQuickAdd(text);
   quickAddInput.focus();
 });
+
+function getQuickAddValues(text) {
+  const values = { ...getNewTaskValues(), ...readQuickAdd(text) };
+  // A repeating task needs a first date.
+  if (values.repeat && !values.dueDate) values.dueDate = getToday();
+  return values;
+}
+
+function addFromQuickAdd(text) {
+  announceIfHidden(addTask(getQuickAddValues(text)));
+}
+
+// The new task may belong to another page, so say that it worked.
+function announceIfHidden(task) {
+  if (view.querySelector(`[data-id="${CSS.escape(task.id)}"]`)) return;
+  showToast(`Added "${task.text}"`);
+}
 
 // Remove the error as soon as the user starts typing.
 quickAddInput.addEventListener("input", () => {
   quickAddError.textContent = "";
+  renderQuickAddPreview();
 });
 
 // ---------- 3. Windows (dialogs) ----------
@@ -128,6 +146,7 @@ function openTaskDialog(id, newValues = {}) {
 
   document.querySelector("#task-dialog-title").textContent = id ? "Edit task" : "New task";
   document.querySelector("#task-delete").hidden = !id;
+  document.querySelector("#task-duplicate").hidden = !id;
   renderSteps();
   openDialog(taskDialog);
   taskText.focus();
@@ -217,6 +236,7 @@ taskForm.addEventListener("submit", (event) => {
     priority: taskPriority.value,
     listId: taskListSelect.value,
     steps: openSteps,
+    sample: false, // an edited sample belongs to the user
   };
 
   // If another tab deleted the task meanwhile, save it as a new one.
@@ -224,11 +244,9 @@ taskForm.addEventListener("submit", (event) => {
     updateTask(openTaskId, values);
   } else {
     if (currentFilter === "completed") currentFilter = "all";
-    const task = addTask(values);
-    // The new task may belong to another page, so say that it worked.
-    if (!view.querySelector(`[data-id="${CSS.escape(task.id)}"]`)) showToast(`Added "${text}"`);
     quickAdd.reset();
     quickAddError.textContent = "";
+    announceIfHidden(addTask(values));
   }
   taskDialog.close();
 });
@@ -236,6 +254,16 @@ taskForm.addEventListener("submit", (event) => {
 taskForm.addEventListener("input", () => {
   taskError.textContent = "";
 });
+
+// Keeps everything in the window, but saves it as a new task.
+function duplicateOpenTask() {
+  openTaskId = null;
+  taskText.value = `${taskText.value.trim()} (copy)`;
+  document.querySelector("#task-dialog-title").textContent = "New task";
+  document.querySelector("#task-delete").hidden = true;
+  document.querySelector("#task-duplicate").hidden = true;
+  taskText.focus();
+}
 
 function deleteTask(id) {
   const task = findTask(id);
@@ -378,8 +406,8 @@ const ACTIONS = {
     setMenuOpen(false);
     openTaskDialog(null, getNewTaskValues());
   },
-  "more-options": () =>
-    openTaskDialog(null, { ...getNewTaskValues(), text: quickAddInput.value.trim() }),
+  "more-options": () => openTaskDialog(null, getQuickAddValues(quickAddInput.value)),
+  "duplicate-task": duplicateOpenTask,
   "edit-task": (button) => openTaskDialog(button.dataset.id),
   "delete-task": (button) => deleteTask(button.dataset.id),
   "delete-open-task": () => {
@@ -408,6 +436,16 @@ const ACTIONS = {
     history.replaceState(null, "", `#calendar/${button.dataset.day}`);
     render();
   },
+  "move-overdue": () => {
+    const count = tasks.filter(isOverdue).length;
+    showToast(`Moved ${countTasks(count)} to today`, moveToToday(isOverdue));
+  },
+  "add-samples": () => showToast("Sample tasks added", addSampleTasks()),
+  "remove-samples": () => showToast("Sample tasks removed", removeSampleTasks()),
+  "timer-mode": (button) => setTimerMode(button.dataset.mode),
+  "timer-toggle": () => (isTimerRunning() ? pauseTimer() : startTimer()),
+  "timer-reset": () => setTimerMode(timer.mode),
+  "timer-done": (button) => finishTask(button.dataset.id),
   "save-backup": saveBackup,
   "clear-completed": () => {
     const count = tasks.filter((task) => task.completed).length;
@@ -432,19 +470,27 @@ document.querySelector("#theme-button").addEventListener("click", () => {
 
 // ---------- 9. Other changes ----------
 
+function finishTask(id) {
+  const task = findTask(id);
+  const undo = completeTask(id);
+  const next = task.repeat && task.dueDate ? getNextDate(task.dueDate, task.repeat) : null;
+  showToast(next ? `Done. Next: ${describeDate(next)}` : `Completed "${task.text}"`, undo);
+}
+
 document.addEventListener("change", (event) => {
   const input = event.target;
 
   if (input.dataset.toggle) {
-    const task = findTask(input.dataset.toggle);
     if (input.checked) {
-      const undo = completeTask(task.id);
-      const next = task.repeat && task.dueDate ? getNextDate(task.dueDate, task.repeat) : null;
-      showToast(next ? `Done. Next: ${describeDate(next)}` : `Completed "${task.text}"`, undo);
+      finishTask(input.dataset.toggle);
     } else {
-      reopenTask(task.id);
+      reopenTask(input.dataset.toggle);
       hideToast(); // its Undo would no longer make sense
     }
+  }
+  if (input.id === "focus-task") {
+    timer.taskId = input.value;
+    render();
   }
   if (input.name === "theme") setTheme(input.value);
   if (input.id === "backup-file") openBackup(input);
@@ -500,6 +546,7 @@ window.addEventListener("storage", () => {
   tasks = loadTasks();
   lists = loadLists();
   currentSort = loadSort();
+  focusLog = loadFocusLog();
   themeChoice = loadTheme();
   showTheme();
   render();
@@ -516,4 +563,5 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- 12. Start the app ----------
 
-render();
+if (isFirstVisit()) addSampleTasks();
+else render();

@@ -15,6 +15,7 @@ const filters = document.querySelector("#filters");
 const sortSelect = document.querySelector("#sort-select");
 const quickAdd = document.querySelector("#quick-add");
 const quickAddInput = document.querySelector("#quick-add-input");
+const quickAddPreview = document.querySelector("#quick-add-preview");
 const editListButton = document.querySelector("#edit-list-button");
 const saveError = document.querySelector("#save-error");
 
@@ -25,6 +26,8 @@ const PAGES = {
   calendar: { title: "Calendar", icon: "calendar", build: buildCalendar },
   important: { title: "Important", icon: "flag", build: buildImportant },
   all: { title: "All tasks", icon: "all", build: buildAll },
+  focus: { title: "Focus", icon: "focus", build: buildFocus },
+  progress: { title: "Progress", icon: "progress", build: buildProgress },
   settings: { title: "Settings", icon: "settings", build: buildSettings },
   list: { build: buildAll }, // its title is the name of the list
 };
@@ -75,7 +78,8 @@ function el(tag, properties = {}, ...children) {
     else element.setAttribute(name, value);
   });
 
-  element.append(...children.filter((child) => child !== null && child !== false));
+  // Skips missing children, so "condition && el(...)" can be used anywhere.
+  element.append(...children.filter((child) => child !== null && child !== undefined && child !== false));
   return element;
 }
 
@@ -124,13 +128,18 @@ function countTasks(count) {
   return count === 1 ? "1 task" : `${count} tasks`;
 }
 
-function emptyState(title, text) {
+function emptyState(title, text, button = null) {
   return el(
     "div",
     { className: "empty" },
     el("p", { className: "empty__title" }, title),
-    el("p", {}, text)
+    el("p", {}, text),
+    button
   );
+}
+
+function actionButton(text, action, className = "button") {
+  return el("button", { className, type: "button", dataset: { action, focus: action } }, text);
 }
 
 function progressBar(done, total, label) {
@@ -225,7 +234,11 @@ function buildTaskList(sectionTasks, showList) {
 }
 
 // A heading with its tasks. Returns null when there are no tasks, so it is left out.
-function buildSection(title, sectionTasks, { showList = true, link = null, style = "" } = {}) {
+function buildSection(
+  title,
+  sectionTasks,
+  { showList = true, link = null, button = null, style = "" } = {}
+) {
   if (sectionTasks.length === 0) return null;
 
   return el(
@@ -236,13 +249,21 @@ function buildSection(title, sectionTasks, { showList = true, link = null, style
       { className: "section__header" },
       el("h2", { className: `section__title ${style}` }, title),
       el("span", { className: "section__count" }, String(sectionTasks.length)),
-      link && el("a", { className: "section__link", href: link }, "See all")
+      link && el("a", { className: "section__link", href: link }, "See all"),
+      button
     ),
     buildTaskList(sectionTasks, showList)
   );
 }
 
 // ---------- 4. Pages. Each one returns the elements to show. ----------
+
+function buildOverdue(overdue) {
+  return buildSection("Overdue", sortTasks(overdue, "due"), {
+    style: "section__title--late",
+    button: actionButton("Move all to today", "move-overdue", "button button--quiet section__button"),
+  });
+}
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -342,19 +363,30 @@ function buildListProgress() {
 function buildHome() {
   const today = getToday();
   const pending = tasks.filter((task) => !task.completed);
-  const overdue = sortTasks(pending.filter(isOverdue), "due");
+  const overdue = pending.filter(isOverdue);
   const dueToday = sortTasks(pending.filter((task) => task.dueDate === today), "priority");
   const upcoming = sortTasks(pending.filter((task) => task.dueDate > today), "due");
   const noDate = pending.filter((task) => task.dueDate === "").reverse(); // newest first
 
   let message = null;
   if (tasks.length === 0) {
-    message = emptyState("Your list is empty", "Type your first task above and press Enter.");
+    message = emptyState(
+      "Your list is empty",
+      "Type your first task above and press Enter, or look around with some examples.",
+      actionButton("Add sample tasks", "add-samples")
+    );
   } else if (pending.length === 0) {
     message = emptyState("Everything is done", "Enjoy the break, or add your next task above.");
   }
 
   return [
+    tasks.some((task) => task.sample) &&
+      el(
+        "div",
+        { className: "notice" },
+        el("p", {}, "These include sample tasks, to show what the app can do."),
+        actionButton("Remove samples", "remove-samples", "button button--quiet")
+      ),
     buildTodayProgress(overdue.length + dueToday.length),
     buildWeek(),
     el(
@@ -364,7 +396,7 @@ function buildHome() {
         "div",
         { className: "home__tasks" },
         message,
-        buildSection("Overdue", overdue, { style: "section__title--late" }),
+        buildOverdue(overdue),
         buildSection("Today", dueToday),
         buildSection("Coming up", upcoming.slice(0, 5), { link: "#upcoming" }),
         buildSection("No due date", noDate.slice(0, 5), { link: "#all" })
@@ -385,7 +417,7 @@ function buildToday() {
         done.length > 0 ? "You are done for today" : "Nothing due today",
         "Tasks you add here are due today."
       ),
-    buildSection("Overdue", sortTasks(overdue, "due"), { style: "section__title--late" }),
+    buildOverdue(overdue),
     buildSection("Due today", sortTasks(dueToday, "priority")),
     buildSection("Completed today", done),
   ];
@@ -573,10 +605,142 @@ function buildSearch() {
   ];
 }
 
+// How many days in a row have at least one finished task. Today may still be empty.
+function getStreak(countByDay) {
+  let day = getToday();
+  let streak = 0;
+  if (!countByDay.has(day)) day = addDays(day, -1);
+
+  while (countByDay.has(day)) {
+    streak += 1;
+    day = addDays(day, -1);
+  }
+  return streak;
+}
+
+function buildChart(countByDay) {
+  const today = getToday();
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const day = addDays(today, index - 13);
+    return { day, count: countByDay.get(day) ?? 0 };
+  });
+  const highest = Math.max(...days.map(({ count }) => count));
+  const top = Math.max(4, highest + (highest % 2)); // an even number, so the middle is whole
+  const total = days.reduce((sum, { count }) => sum + count, 0);
+  const longDate = (day) => formatDate(day, { weekday: "long", day: "numeric", month: "long" });
+
+  const columns = days.map(({ day, count }, index) => {
+    const bar = el("span", { className: "chart__bar" });
+    bar.style.height = `${(count / top) * 100}%`;
+    // Labels near the sides open inwards, so they stay on the screen.
+    const side = index < 4 ? " chart__tip--left" : index > 9 ? " chart__tip--right" : "";
+    return el(
+      "div",
+      { className: "chart__column" },
+      el("div", { className: "chart__plot" }, bar),
+      el(
+        "span",
+        { className: day === today ? "chart__day chart__day--today" : "chart__day" },
+        String(toDate(day).getDate())
+      ),
+      el(
+        "span",
+        { className: `chart__tip${side}` },
+        el("strong", {}, countTasks(count)),
+        longDate(day)
+      )
+    );
+  });
+
+  return el(
+    "section",
+    { className: "panel" },
+    el("h2", { className: "panel__title" }, "Completed tasks, last 14 days"),
+    el(
+      "div",
+      {
+        className: "chart",
+        role: "img",
+        "aria-label": `Column chart. ${countTasks(total)} completed in 14 days, at most ${highest} in one day. The table below has every number.`,
+      },
+      el(
+        "div",
+        { className: "chart__scale" },
+        ...[top, top / 2, 0].map((value) => el("span", {}, String(value)))
+      ),
+      el("div", { className: "chart__columns" }, ...columns)
+    ),
+    el(
+      "details",
+      { className: "chart__table" },
+      el("summary", {}, "Show as a table"),
+      el(
+        "table",
+        {},
+        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Day"), el("th", { scope: "col" }, "Completed"))),
+        el(
+          "tbody",
+          {},
+          ...[...days]
+            .reverse()
+            .map(({ day, count }) => el("tr", {}, el("td", {}, longDate(day)), el("td", {}, String(count))))
+        )
+      )
+    )
+  );
+}
+
+function buildProgress() {
+  const completed = tasks.filter((task) => task.completed);
+  const countByDay = new Map();
+  completed.forEach((task) => {
+    if (task.completedAt === 0) return; // finished in an older version, so the day is unknown
+    const day = toDateText(new Date(task.completedAt));
+    countByDay.set(day, (countByDay.get(day) ?? 0) + 1);
+  });
+
+  const lastDays = Array.from({ length: 7 }, (_, index) => addDays(getToday(), -index));
+  const doneThisWeek = lastDays.reduce((sum, day) => sum + (countByDay.get(day) ?? 0), 0);
+  const focusMinutes = lastDays.reduce((sum, day) => sum + (focusLog[day] ?? 0), 0);
+  const streak = getStreak(countByDay);
+
+  const numbers = [
+    [String(doneThisWeek), "completed in 7 days"],
+    [streak === 1 ? "1 day" : `${streak} days`, "in a row"],
+    [String(completed.length), "completed in total"],
+    [`${focusMinutes} min`, "focused in 7 days"],
+  ];
+
+  return [
+    el(
+      "ul",
+      { className: "numbers", role: "list" },
+      ...numbers.map(([value, label]) =>
+        el(
+          "li",
+          { className: "numbers__item" },
+          el("span", { className: "numbers__value" }, value),
+          el("span", { className: "numbers__label" }, label)
+        )
+      )
+    ),
+    buildChart(countByDay),
+    buildListProgress(),
+  ];
+}
+
 function buildSettings() {
   const completedCount = tasks.filter((task) => task.completed).length;
   const themes = { system: "Same as device", light: "Light", dark: "Dark" };
   const shortcuts = { N: "New task", "/": "Search", Enter: "Add or save", Esc: "Close a window" };
+  const quickWords = {
+    "today, tomorrow, friday": "Due date",
+    "next week, in 3 days": "Due date",
+    "every day, every week": "Repeat",
+    "!high, !medium, !low": "Priority",
+    "#work": "List",
+  };
+  const hasSamples = tasks.some((task) => task.sample);
 
   return [
     el(
@@ -666,6 +830,43 @@ function buildSettings() {
     el(
       "section",
       { className: "panel" },
+      el("h2", { className: "panel__title" }, "Sample tasks"),
+      el(
+        "p",
+        { className: "hint" },
+        hasSamples
+          ? "Removing the samples keeps every task you made yourself."
+          : "Fill the app with example tasks to see what it can do. You can remove them at any time."
+      ),
+      el(
+        "div",
+        { className: "panel__actions" },
+        hasSamples
+          ? actionButton("Remove sample tasks", "remove-samples")
+          : actionButton("Add sample tasks", "add-samples")
+      )
+    ),
+    el(
+      "section",
+      { className: "panel" },
+      el("h2", { className: "panel__title" }, "Faster typing"),
+      el(
+        "p",
+        { className: "hint" },
+        "End a task with these words when you add it, such as: Pay rent tomorrow !high #personal"
+      ),
+      el(
+        "dl",
+        { className: "shortcuts" },
+        ...Object.entries(quickWords).flatMap(([words, meaning]) => [
+          el("dt", {}, el("kbd", {}, words)),
+          el("dd", {}, meaning),
+        ])
+      )
+    ),
+    el(
+      "section",
+      { className: "panel" },
       el("h2", { className: "panel__title" }, "Keyboard shortcuts"),
       el(
         "dl",
@@ -695,6 +896,8 @@ function buildMenuLink(address, name, mark, count, isCurrent) {
       },
       mark,
       el("span", { className: "menu__name" }, name),
+      // While the timer runs, focus.js writes the time left here.
+      address === "#focus" && el("span", { className: "menu__count", id: "menu-timer" }),
       count > 0 &&
         el("span", { className: "menu__count" }, String(count), el("span", { className: "visually-hidden" }, " to do"))
     )
@@ -755,7 +958,11 @@ function renderMenu(route) {
         )
       )
     ),
-    el("ul", { className: "menu__last", role: "list" }, pageLink("settings"))
+    el(
+      "ul",
+      { className: "menu__last", role: "list" },
+      ...["focus", "progress", "settings"].map(pageLink)
+    )
   );
 }
 
@@ -777,6 +984,8 @@ function renderHeader(route, isSearching) {
     subtitle = longToday;
   } else if (route.page === "important") {
     subtitle = "High priority tasks, soonest first";
+  } else if (route.page === "focus") {
+    subtitle = "Work on one thing, then take a short break";
   }
 
   viewTitle.textContent = title;
@@ -792,7 +1001,7 @@ function renderHeader(route, isSearching) {
     list: list ? `Add a task to ${list.name}` : "",
   };
   quickAddInput.placeholder = placeholders[route.page] ?? "Add a task";
-  quickAdd.hidden = isSearching || route.page === "settings";
+  quickAdd.hidden = isSearching || ["focus", "progress", "settings"].includes(route.page);
   toolbar.hidden = isSearching || !["all", "list"].includes(route.page);
   editListButton.hidden = isSearching || list === null;
 
@@ -800,6 +1009,23 @@ function renderHeader(route, isSearching) {
   filters.querySelectorAll("button").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.filter === currentFilter));
   });
+}
+
+// Shows what the app understood while the user types, before anything is added.
+function renderQuickAddPreview() {
+  const { text, ...values } = readQuickAdd(quickAddInput.value);
+  const hasValues = Object.keys(values).length > 0;
+
+  if (hasValues) {
+    const task = cleanTask({ ...getNewTaskValues(), ...values, id: "", text });
+    // A repeating task needs a first date.
+    if (task.repeat && !task.dueDate) task.dueDate = getToday();
+    quickAddPreview.replaceChildren(`"${text}" `, buildTaskInfo(task, true));
+  } else if (getRoute().page === "home" && quickAddInput.value === "") {
+    quickAddPreview.textContent = "Tip: try Pay rent tomorrow !high #personal";
+  } else {
+    quickAddPreview.textContent = "";
+  }
 }
 
 // Finds a control by its data-focus name. Returns false when it is not on the screen.
@@ -826,6 +1052,8 @@ function render() {
 
   const content = isSearching ? buildSearch() : PAGES[route.page].build(route);
   view.replaceChildren(...content.filter(Boolean));
+  renderQuickAddPreview();
+  showTimer();
 
   if (focusName && !focused.isConnected && !focusControl(focusName)) focusTitle();
 }
