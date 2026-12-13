@@ -238,7 +238,7 @@ select {
   padding: 0;
 }
 
-/* ---------- 7. Filters and search ---------- */
+/* ---------- 7. Filters, search and sorting ---------- */
 
 .filters {
   display: flex;
@@ -266,7 +266,10 @@ select {
   color: var(--color-accent);
 }
 
-.search-input {
+.list-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px 16px;
   margin-bottom: 12px;
 }
 
@@ -456,5 +459,9 @@ select {
 
   .task-form__row .button {
     margin-left: auto;
+  }
+
+  .list-tools {
+    flex-direction: row;
   }
 }

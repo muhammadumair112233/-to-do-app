@@ -13,12 +13,15 @@ const undoButton = document.querySelector("#undo-button");
 const saveError = document.querySelector("#save-error");
 const filters = document.querySelector("#filters");
 const searchInput = document.querySelector("#search-input");
+const sortSelect = document.querySelector("#sort-select");
 const progress = document.querySelector("#progress");
 const progressText = document.querySelector("#progress-text");
 const progressBar = document.querySelector("#progress-bar");
 
 const UNDO_TIME_MS = 8000;
 const STORAGE_KEY = "todo-app.tasks";
+const SORT_KEY = "todo-app.sort";
+const PRIORITY_ORDER = { high: 1, medium: 2, low: 3 };
 const PRIORITY_LABELS = {
   high: "High priority",
   medium: "Medium priority",
@@ -48,6 +51,9 @@ let currentFilter = "all";
 // The text in the search box. Empty means "show everything".
 let searchText = "";
 
+// The order of the list: "added", "priority" or "due".
+let currentSort = loadSort();
+
 function matchesFilter(task) {
   if (currentFilter === "pending") return !task.completed;
   if (currentFilter === "completed") return task.completed;
@@ -59,9 +65,29 @@ function matchesSearch(task) {
   return task.text.toLowerCase().includes(searchText.trim().toLowerCase());
 }
 
+// Tells sort() which of two tasks comes first:
+// below 0 means a, above 0 means b, and 0 means keep the order they were added in.
+function compareTasks(a, b) {
+  if (currentSort === "added") return 0;
+  if (a.completed !== b.completed) return a.completed ? 1 : -1; // finished tasks go last
+
+  if (currentSort === "priority") {
+    return (PRIORITY_ORDER[a.priority] ?? 4) - (PRIORITY_ORDER[b.priority] ?? 4);
+  }
+
+  // Tasks without a date get a date far in the future, so they come last.
+  const dateA = a.dueDate || "9999-12-31";
+  const dateB = b.dueDate || "9999-12-31";
+  if (dateA === dateB) return 0;
+  return dateA < dateB ? -1 : 1;
+}
+
 // Calculated from the state each time, so it can never be out of date.
+// filter() makes a new array, so sorting it does not change the order in "tasks".
 function getVisibleTasks() {
-  return tasks.filter((task) => matchesFilter(task) && matchesSearch(task));
+  return tasks
+    .filter((task) => matchesFilter(task) && matchesSearch(task))
+    .sort(compareTasks);
 }
 
 // ---------- 3. Storage (keep the data after the page closes) ----------
@@ -97,6 +123,25 @@ function saveTasks() {
     console.error("Could not save tasks:", error);
     saveError.textContent =
       "Your tasks could not be saved. They will be lost when you close this page.";
+  }
+}
+
+function loadSort() {
+  try {
+    const savedSort = localStorage.getItem(SORT_KEY);
+    return ["added", "priority", "due"].includes(savedSort) ? savedSort : "added";
+  } catch (error) {
+    console.error("Could not load the sort order:", error);
+    return "added";
+  }
+}
+
+function saveSort() {
+  try {
+    localStorage.setItem(SORT_KEY, currentSort);
+  } catch (error) {
+    // Sorting still works, but it will not be remembered.
+    console.error("Could not save the sort order:", error);
   }
 }
 
@@ -236,6 +281,12 @@ function setSearch(text) {
   }
 
   searchText = text;
+  render();
+}
+
+function setSort(sort) {
+  currentSort = sort;
+  saveSort();
   render();
 }
 
@@ -427,10 +478,10 @@ function render() {
 
 // render() creates new elements, so keyboard focus must be put back afterwards.
 // It focuses the checkbox unless another part of the task is asked for.
-function focusTask(id, selector = ".task__checkbox") {
+function focusTask(id, selector = ".task__checkbox", options = {}) {
   const element = taskList.querySelector(`[data-id="${id}"] ${selector}`);
   // A filter can hide the task, for example after ticking it under "Pending".
-  if (element) element.focus();
+  if (element) element.focus(options);
   else taskList.focus({ preventScroll: true });
 }
 
@@ -486,7 +537,8 @@ taskList.addEventListener("change", (event) => {
 
   const id = event.target.closest(".task").dataset.id;
   toggleTask(id);
-  focusTask(id);
+  // Sorting can move a ticked task to the end. Do not scroll the page after it.
+  focusTask(id, ".task__checkbox", { preventScroll: true });
 });
 
 taskList.addEventListener("click", (event) => {
@@ -531,6 +583,8 @@ filters.addEventListener("click", (event) => {
 
 searchInput.addEventListener("input", () => setSearch(searchInput.value));
 
+sortSelect.addEventListener("change", () => setSort(sortSelect.value));
+
 // Runs when another tab changes the tasks, so two open tabs do not overwrite each other.
 window.addEventListener("storage", (event) => {
   if (event.key !== STORAGE_KEY && event.key !== null) return;
@@ -548,4 +602,5 @@ window.addEventListener("storage", (event) => {
 
 // ---------- 7. Start the app ----------
 
+sortSelect.value = currentSort;
 render();

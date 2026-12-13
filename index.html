@@ -62,14 +62,24 @@
       <button class="filters__button" type="button" data-filter="completed" aria-pressed="false">Completed</button>
     </div>
 
-    <input
-      class="search-input"
-      id="search-input"
-      type="search"
-      placeholder="Search tasks"
-      autocomplete="off"
-      aria-label="Search tasks"
-    >
+    <div class="list-tools">
+      <input
+        class="search-input"
+        id="search-input"
+        type="search"
+        placeholder="Search tasks"
+        autocomplete="off"
+        aria-label="Search tasks"
+      >
+      <label class="field">
+        Sort by
+        <select class="field__input" id="sort-select" autocomplete="off">
+          <option value="added">Order added</option>
+          <option value="priority">Priority</option>
+          <option value="due">Due date</option>
+        </select>
+      </label>
+    </div>
 
     <!-- Appears for a few seconds after a task is deleted -->
     <div class="undo" id="undo-bar" hidden>

@@ -10,6 +10,7 @@ A responsive to-do list built with plain HTML, CSS and JavaScript. No installati
 - Undo the last delete (for 8 seconds)
 - Filter by All, Pending or Completed
 - Search tasks by name
+- Sort by order added, priority or due date
 - Light and dark mode, following your device until you choose one
 - Progress text and bar
 - Automatic saving in the browser's local storage
@@ -62,4 +63,4 @@ The `tasks` array in `script.js` is the single source of truth. `render()` draws
 
 ## Ideas for version 2
 
-Sorting by priority or due date, and drag-and-drop ordering.
+Drag-and-drop ordering, repeating tasks, and categories.
