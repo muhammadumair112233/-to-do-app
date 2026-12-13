@@ -121,11 +121,30 @@ function cleanTask(saved) {
     repeat: REPEATS.includes(saved.repeat) ? saved.repeat : "",
     listId: typeof saved.listId === "string" ? saved.listId : "",
     notes: typeof saved.notes === "string" ? saved.notes : "",
+    tags: cleanTags(saved.tags),
+    doing: saved.doing === true && saved.completed !== true, // "In progress" on the board
     sample: saved.sample === true, // one of the example tasks
     steps: steps
       .filter((step) => step !== null && typeof step === "object" && typeof step.text === "string")
       .map((step) => ({ text: step.text, done: step.done === true })),
   };
+}
+
+// Tags are short and simple, so "@Home office" and "home-office" are the same tag.
+function cleanTags(saved) {
+  if (!Array.isArray(saved)) return [];
+  const tags = saved
+    .filter((tag) => typeof tag === "string")
+    .map((tag) =>
+      tag
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, "-")
+        .replace(/[^\p{L}\p{M}\p{N}_-]/gu, "")
+        .slice(0, 24)
+    )
+    .filter(Boolean);
+  return [...new Set(tags)].slice(0, 10);
 }
 
 function cleanList(saved) {
@@ -167,7 +186,8 @@ let lists = loadLists();
 function saveAndRender() {
   const tasksSaved = writeStorage(TASKS_KEY, tasks);
   const listsSaved = writeStorage(LISTS_KEY, lists);
-  showSaveError(!tasksSaved || !listsSaved);
+  const habitsSaved = writeStorage(HABITS_KEY, habits);
+  showSaveError(!tasksSaved || !listsSaved || !habitsSaved);
   render();
 }
 
@@ -179,6 +199,16 @@ function findTask(id) {
 
 function findList(id) {
   return lists.find((list) => list.id === id);
+}
+
+// Every tag on a pending task, with the most used first.
+function getTags() {
+  const counts = new Map();
+  tasks.forEach((task) => {
+    if (task.completed) return;
+    task.tags.forEach((tag) => counts.set(tag, (counts.get(tag) ?? 0) + 1));
+  });
+  return [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b));
 }
 
 function isOverdue(task) {
@@ -252,16 +282,22 @@ function completeTask(id) {
     ...task,
     id: createId(),
     createdAt: Date.now(),
+    doing: false,
     dueDate: getNextDate(task.dueDate, task.repeat),
     steps: task.steps.map((step) => ({ ...step, done: false })),
   };
 
   if (nextTask) tasks = [...tasks, nextTask];
-  updateTask(id, { completed: true, completedAt: Date.now(), repeat: repeats ? "" : task.repeat });
+  updateTask(id, {
+    completed: true,
+    completedAt: Date.now(),
+    doing: false,
+    repeat: repeats ? "" : task.repeat,
+  });
 
   return () => {
     if (nextTask) tasks = tasks.filter((other) => other.id !== nextTask.id);
-    updateTask(id, { completed: false, completedAt: 0, repeat: task.repeat });
+    updateTask(id, { completed: false, completedAt: 0, doing: task.doing, repeat: task.repeat });
   };
 }
 
@@ -337,6 +373,7 @@ const QUICK_RULES = [
   ],
   [/\s+every (day|weekday|week|month)$/i, ([, word]) => ({ repeat: REPEAT_WORDS[word.toLowerCase()] })],
   [/\s+!(high|medium|low)$/i, ([, priority]) => ({ priority: priority.toLowerCase() })],
+  [/\s+@([\p{L}\p{M}\p{N}_-]+)$/u, ([, tag]) => ({ tags: [tag] })],
   [
     /\s+#(\S+)$/,
     ([, name]) => {
@@ -361,7 +398,10 @@ function readQuickAdd(input) {
       const match = text.match(pattern);
       const newValues = match && match.index > 0 ? getValues(match) : null;
       if (newValues) {
+        // A task can have many tags, but only one of everything else.
+        const tags = [...(newValues.tags ?? []), ...(values.tags ?? [])];
         values = { ...newValues, ...values };
+        if (tags.length > 0) values.tags = tags;
         text = text.slice(0, match.index);
         found = true;
         break;
@@ -374,7 +414,7 @@ function readQuickAdd(input) {
 // ---------- 9. Backup ----------
 
 function createBackup() {
-  return JSON.stringify({ app: "todo-app", version: 1, lists, tasks }, null, 2);
+  return JSON.stringify({ app: "todo-app", version: 1, lists, tasks, habits, focusLog }, null, 2);
 }
 
 // Adds what is missing and never replaces or deletes anything already here.
@@ -401,6 +441,8 @@ function restoreBackup(text) {
   const taskCount = tasks.length;
   lists = addMissing(lists, cleanAll(backup.lists, cleanList));
   tasks = addMissing(tasks, cleanAll(backup.tasks, cleanTask));
+  restoreHabits(cleanAll(backup.habits, cleanHabit));
+  restoreFocusLog(cleanFocusLog(backup.focusLog));
   saveAndRender();
   return tasks.length - taskCount;
 }

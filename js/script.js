@@ -47,9 +47,16 @@ quickAdd.addEventListener("submit", (event) => {
   // Stop the browser's default behaviour, which is to reload the page.
   event.preventDefault();
 
+  const isHabit = getRoute().page === "habits";
   const text = quickAddInput.value.trim();
   if (text === "") {
-    quickAddError.textContent = "Enter a task first.";
+    quickAddError.textContent = isHabit ? "Enter a habit first." : "Enter a task first.";
+    quickAddInput.focus();
+    return;
+  }
+  if (isHabit) {
+    quickAdd.reset();
+    addHabit(text);
     quickAddInput.focus();
     return;
   }
@@ -62,7 +69,10 @@ quickAdd.addEventListener("submit", (event) => {
 });
 
 function getQuickAddValues(text) {
-  const values = { ...getNewTaskValues(), ...readQuickAdd(text) };
+  const pageValues = getNewTaskValues();
+  const values = { ...pageValues, ...readQuickAdd(text) };
+  // On a tag's page, keep that tag and add the typed ones.
+  values.tags = [...(pageValues.tags ?? []), ...(values.tags ?? [])];
   // A repeating task needs a first date.
   if (values.repeat && !values.dueDate) values.dueDate = getToday();
   return values;
@@ -96,6 +106,8 @@ function openDialog(dialog) {
 // After a window closes, go back to the control that opened it.
 document.querySelectorAll("dialog").forEach((dialog) => {
   dialog.addEventListener("close", () => {
+    // A command can open another window. Focus belongs to that one now.
+    if (document.querySelector("dialog[open]")) return;
     if (returnFocusTo && !focusControl(returnFocusTo)) focusTitle();
     returnFocusTo = null;
   });
@@ -117,6 +129,7 @@ const taskDue = document.querySelector("#task-due");
 const taskRepeat = document.querySelector("#task-repeat");
 const taskPriority = document.querySelector("#task-priority");
 const taskListSelect = document.querySelector("#task-list-select");
+const taskTags = document.querySelector("#task-tags");
 const taskError = document.querySelector("#task-error");
 const stepsList = document.querySelector("#steps-list");
 const stepInput = document.querySelector("#step-input");
@@ -137,6 +150,7 @@ function openTaskDialog(id, newValues = {}) {
   );
   taskText.value = task.text;
   taskNotes.value = task.notes;
+  taskTags.value = task.tags.join(", ");
   taskDue.value = task.dueDate;
   taskRepeat.value = task.repeat;
   taskPriority.value = task.priority;
@@ -235,6 +249,7 @@ taskForm.addEventListener("submit", (event) => {
     repeat: taskRepeat.value,
     priority: taskPriority.value,
     listId: taskListSelect.value,
+    tags: cleanTags(taskTags.value.split(",")),
     steps: openSteps,
     sample: false, // an edited sample belongs to the user
   };
@@ -277,7 +292,8 @@ function deleteTask(id) {
   toastButton.focus();
 }
 
-// ---------- 5. List window ----------
+// ---------- 5. List and habit window ----------
+// Both have a name and a colour, so they share one window.
 
 const listDialog = document.querySelector("#list-dialog");
 const listForm = document.querySelector("#list-form");
@@ -285,14 +301,24 @@ const listName = document.querySelector("#list-name");
 const listError = document.querySelector("#list-error");
 
 let openListId = null; // null means the window is adding a new list
+let openKind = "list"; // "list" or "habit"
 
-function openListDialog(id) {
-  const list = id ? findList(id) : { name: "", color: LIST_COLORS[lists.length % LIST_COLORS.length] };
+function openListDialog(id, kind = "list") {
+  const newColor = LIST_COLORS[lists.length % LIST_COLORS.length];
+  const saved = kind === "habit" ? findHabit(id) : findList(id);
+  const list = saved ?? { name: "", color: newColor };
 
   openListId = id;
+  openKind = kind;
   listName.value = list.name;
   listError.textContent = "";
-  document.querySelector("#list-dialog-title").textContent = id ? "Edit list" : "New list";
+  document.querySelector("#list-dialog-title").textContent = `${id ? "Edit" : "New"} ${kind}`;
+  document.querySelector("#list-save").textContent = `Save ${kind}`;
+  document.querySelector("#list-delete").textContent = `Delete ${kind}`;
+  document.querySelector("#list-delete-hint").textContent =
+    kind === "habit"
+      ? "Deleting a habit also deletes its history."
+      : "Deleting a list keeps its tasks. You will find them in All tasks.";
   document.querySelector("#list-delete").hidden = !id;
   document.querySelector("#list-delete-hint").hidden = !id;
   document.querySelector("#list-colors").replaceChildren(
@@ -317,13 +343,15 @@ listForm.addEventListener("submit", (event) => {
 
   const name = listName.value.trim();
   if (name === "") {
-    listError.textContent = "Enter a name for the list.";
+    listError.textContent = `Enter a name for the ${openKind}.`;
     listName.focus();
     return;
   }
 
   const values = { name, color: listForm.elements["list-color"].value };
-  if (openListId && findList(openListId)) {
+  if (openKind === "habit") {
+    updateHabit(openListId, { ...values, sample: false });
+  } else if (openListId && findList(openListId)) {
     updateList(openListId, values);
   } else {
     const list = addList(values);
@@ -336,7 +364,20 @@ listName.addEventListener("input", () => {
   listError.textContent = "";
 });
 
+function deleteOpenHabit() {
+  const habit = findHabit(openListId);
+  closeDialogWithoutFocus(listDialog);
+  if (!habit) return; // another tab already deleted it
+
+  showToast(`Deleted habit "${habit.name}"`, removeHabit(habit.id));
+  toastButton.focus();
+}
+
 function deleteOpenList() {
+  if (openKind === "habit") {
+    deleteOpenHabit();
+    return;
+  }
   const list = findList(openListId);
   closeDialogWithoutFocus(listDialog);
   if (!list) return; // another tab already deleted it
@@ -368,7 +409,7 @@ async function openBackup(input) {
 
   const added = restoreBackup(await file.text());
   if (added === null) showToast("That file is not a To-Do List backup.");
-  else if (added === 0) showToast("Nothing to add. You already have every task in this backup.");
+  else if (added === 0) showToast("Backup restored. No new tasks to add.");
   else showToast(`Added ${countTasks(added)} from the backup`);
   input.value = ""; // lets the same file be chosen again
 }
@@ -425,6 +466,13 @@ const ACTIONS = {
     openListDialog(null);
   },
   "edit-list": () => openListDialog(getRoute().detail),
+  "add-habit": (button) => {
+    addHabit(button.dataset.name);
+    focusTitle();
+  },
+  "edit-habit": (button) => openListDialog(button.dataset.id, "habit"),
+  "toggle-habit": (button) => toggleHabit(button.dataset.id, button.dataset.day),
+  "open-commands": openCommands,
   "delete-open-list": deleteOpenList,
   "close-dialog": (button) => button.closest("dialog").close(),
   filter: (button) => {
@@ -440,8 +488,8 @@ const ACTIONS = {
     const count = tasks.filter(isOverdue).length;
     showToast(`Moved ${countTasks(count)} to today`, moveToToday(isOverdue));
   },
-  "add-samples": () => showToast("Sample tasks added", addSampleTasks()),
-  "remove-samples": () => showToast("Sample tasks removed", removeSampleTasks()),
+  "add-samples": () => showToast("Samples added", addSamples()),
+  "remove-samples": () => showToast("Samples removed", removeSamples()),
   "timer-mode": (button) => setTimerMode(button.dataset.mode),
   "timer-toggle": () => (isTimerRunning() ? pauseTimer() : startTimer()),
   "timer-reset": () => setTimerMode(timer.mode),
@@ -492,7 +540,13 @@ document.addEventListener("change", (event) => {
     timer.taskId = input.value;
     render();
   }
+  if (input.dataset.move) moveTask(input.dataset.move, input.value);
+  if (input.id === "board-list") {
+    history.replaceState(null, "", `#board/${encodeURIComponent(input.value)}`);
+    render();
+  }
   if (input.name === "theme") setTheme(input.value);
+  if (input.name === "palette") setPalette(input.value);
   if (input.id === "backup-file") openBackup(input);
 });
 
@@ -546,8 +600,10 @@ window.addEventListener("storage", () => {
   tasks = loadTasks();
   lists = loadLists();
   currentSort = loadSort();
+  habits = loadHabits();
   focusLog = loadFocusLog();
   themeChoice = loadTheme();
+  palette = loadPalette();
   showTheme();
   render();
 });
@@ -563,5 +619,5 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- 12. Start the app ----------
 
-if (isFirstVisit()) addSampleTasks();
+if (isFirstVisit()) addSamples();
 else render();

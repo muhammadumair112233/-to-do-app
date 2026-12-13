@@ -8,12 +8,16 @@ A responsive to-do app built with plain HTML, CSS and JavaScript. No installatio
 
 - **Home:** today's progress, the next 7 days, overdue and upcoming tasks, and progress for each list
 - **Today, Upcoming, Calendar, Important and All tasks** pages
-- **Lists** with your own names and colours
+- **Board** with To do, In progress and Done columns, and cards you can drag
+- **Habits** to tick each day, with the number of days in a row
+- **Command window** (Ctrl+K) to find any page, task or action
+- **Lists** with your own names and colours, and **tags** such as `@phone`
+- **Six colour themes,** each with a light and a dark version
 - **Tasks** with notes, steps, due date, priority and repeat (daily, Monday to Friday, weekly or monthly)
-- **Faster typing:** `Pay rent tomorrow !high #personal` sets the date, priority and list for you
+- **Faster typing:** `Pay rent tomorrow !high #personal @quick` sets the date, priority, list and tag for you
 - **Focus timer:** 25 minutes of work, then a break
 - **Progress page:** completed tasks for 14 days, your streak and your focus time
-- Sample tasks on the first visit, which you can remove with one click
+- Sample tasks and habits on the first visit, which you can remove with one click
 - Move all overdue tasks to today, and duplicate a task
 - Search, filter (all, pending, completed) and sort (order added, priority, due date)
 - Undo for deleting and completing
@@ -29,6 +33,7 @@ Open `index.html` in a modern browser.
 
 | Key | Action |
 |---|---|
+| Ctrl+K | Find any page, task or action |
 | N | New task |
 | / | Search |
 | Enter | Add or save |
@@ -42,12 +47,16 @@ todo-app/
 │
 ├── index.html        Page structure and icons
 ├── css/
-│   └── style.css     Colours, layout and responsive design
+│   ├── style.css     Layout and responsive design
+│   └── themes.css    The six colour themes
 ├── js/
-│   ├── theme.js      Light and dark mode
+│   ├── theme.js      Light and dark mode, and colour themes
 │   ├── data.js       Tasks and lists: saving, loading and changing them
-│   ├── samples.js    Example tasks
+│   ├── samples.js    Example tasks and habits
 │   ├── focus.js      Focus timer
+│   ├── habits.js     Habits
+│   ├── board.js      Board and dragging
+│   ├── commands.js   Command window
 │   ├── views.js      Draws each page from the data
 │   └── script.js     Reacts to clicks, typing and the keyboard
 ├── assets/
@@ -72,4 +81,4 @@ The `tasks` and `lists` arrays in `data.js` are the single source of truth. The 
 - Clearing the browser's site data deletes them.
 - Saved tasks and backup files are not encrypted, so do not store passwords or other secrets.
 - There are no reminders or notifications.
-- The focus timer stops if you close or reload the page, and focus time is not part of the backup file.
+- The focus timer stops if you close or reload the page.

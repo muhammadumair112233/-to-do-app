@@ -19,13 +19,24 @@ const timer = {
   sound: null,
 };
 
-function loadFocusLog() {
-  const saved = readStorage(FOCUS_KEY);
-  if (saved === null || typeof saved !== "object" || Array.isArray(saved)) return {};
+function cleanFocusLog(saved) {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
 
   return Object.fromEntries(
-    Object.entries(saved).filter(([day, minutes]) => isDateText(day) && minutes > 0)
+    Object.entries(saved).filter(([day, minutes]) => isDateText(day) && Number.isFinite(minutes) && minutes > 0)
   );
+}
+
+function loadFocusLog() {
+  return cleanFocusLog(readStorage(FOCUS_KEY));
+}
+
+// Adds minutes from a backup. For a day that is in both, the higher number stays.
+function restoreFocusLog(saved) {
+  Object.entries(saved).forEach(([day, minutes]) => {
+    focusLog = { ...focusLog, [day]: Math.max(focusLog[day] ?? 0, minutes) };
+  });
+  writeStorage(FOCUS_KEY, focusLog);
 }
 
 function formatTime(seconds) {

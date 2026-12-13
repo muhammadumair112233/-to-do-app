@@ -10,6 +10,7 @@ const viewTitle = document.querySelector("#view-title");
 const viewSubtitle = document.querySelector("#view-subtitle");
 const view = document.querySelector("#view");
 const menu = document.querySelector("#menu");
+const menuFooter = document.querySelector("#menu-footer");
 const toolbar = document.querySelector("#toolbar");
 const filters = document.querySelector("#filters");
 const sortSelect = document.querySelector("#sort-select");
@@ -24,12 +25,16 @@ const PAGES = {
   today: { title: "Today", icon: "today", build: buildToday },
   upcoming: { title: "Upcoming", icon: "upcoming", build: buildUpcoming },
   calendar: { title: "Calendar", icon: "calendar", build: buildCalendar },
+  board: { title: "Board", icon: "board", build: buildBoard },
   important: { title: "Important", icon: "flag", build: buildImportant },
   all: { title: "All tasks", icon: "all", build: buildAll },
+  habits: { title: "Habits", icon: "habits", build: buildHabits },
   focus: { title: "Focus", icon: "focus", build: buildFocus },
   progress: { title: "Progress", icon: "progress", build: buildProgress },
   settings: { title: "Settings", icon: "settings", build: buildSettings },
-  list: { build: buildAll }, // its title is the name of the list
+  // These two have no title here, because it is the name of the list or tag.
+  list: { build: buildAll },
+  tag: { build: buildAll },
 };
 
 // The address decides the page: "#today", "#calendar/2026-12-20" or "#list/work".
@@ -47,6 +52,8 @@ function getRoute() {
 
   if (!Object.hasOwn(PAGES, page)) return { page: "home", detail: "" };
   if (page === "list" && !findList(detail)) return { page: "all", detail: "" };
+  if (page === "tag" && !tasks.some((task) => task.tags.includes(detail))) return { page: "all", detail: "" };
+  if (page === "board") return { page, detail: findList(detail) ? detail : "" };
   if (page === "calendar") {
     return { page, detail: isDateText(detail) ? toDateText(toDate(detail)) : getToday() };
   }
@@ -60,7 +67,8 @@ function getNewTaskValues() {
   if (page === "upcoming") return { dueDate: addDays(getToday(), 1) };
   if (page === "calendar") return { dueDate: detail };
   if (page === "important") return { priority: "high" };
-  if (page === "list") return { listId: detail };
+  if (page === "list" || page === "board") return { listId: detail };
+  if (page === "tag") return { tags: [detail] };
   return {};
 }
 
@@ -151,7 +159,8 @@ function progressBar(done, total, label) {
 
 // ---------- 3. Tasks ----------
 
-function buildTaskInfo(task, showList) {
+// The board already shows which tasks are in progress, so it leaves that out.
+function buildTaskInfo(task, showList, showDoing = true) {
   const list = showList ? findList(task.listId) : null;
   const doneSteps = task.steps.filter((step) => step.done).length;
   const info = [];
@@ -173,6 +182,8 @@ function buildTaskInfo(task, showList) {
       el("span", { className: "info" }, icon("steps"), `${doneSteps} of ${task.steps.length} steps`)
     );
   }
+  if (task.doing && showDoing) info.push(el("span", { className: "info info--today" }, icon("board"), "In progress"));
+  task.tags.forEach((tag) => info.push(el("span", { className: "info" }, `@${tag}`)));
   if (task.repeat) info.push(el("span", { className: "info" }, icon("repeat"), "Repeats"));
   if (task.notes) info.push(el("span", { className: "info" }, icon("notes"), "Notes"));
 
@@ -373,18 +384,18 @@ function buildHome() {
     message = emptyState(
       "Your list is empty",
       "Type your first task above and press Enter, or look around with some examples.",
-      actionButton("Add sample tasks", "add-samples")
+      actionButton("Add samples", "add-samples")
     );
   } else if (pending.length === 0) {
     message = emptyState("Everything is done", "Enjoy the break, or add your next task above.");
   }
 
   return [
-    tasks.some((task) => task.sample) &&
+    hasSamples() &&
       el(
         "div",
         { className: "notice" },
-        el("p", {}, "These include sample tasks, to show what the app can do."),
+        el("p", {}, "These include samples, to show what the app can do."),
         actionButton("Remove samples", "remove-samples", "button button--quiet")
       ),
     buildTodayProgress(overdue.length + dueToday.length),
@@ -401,7 +412,7 @@ function buildHome() {
         buildSection("Coming up", upcoming.slice(0, 5), { link: "#upcoming" }),
         buildSection("No due date", noDate.slice(0, 5), { link: "#all" })
       ),
-      buildListProgress()
+      el("div", {}, buildHabitsToday(), buildListProgress())
     ),
   ];
 }
@@ -549,10 +560,14 @@ function buildImportant() {
   return [buildTaskList(sortTasks(important, "due"))];
 }
 
-// Used for "All tasks" and for each list.
+// Used for "All tasks", and for each list and tag.
 function buildAll({ page, detail }) {
-  const showList = page === "all";
-  const pageTasks = showList ? tasks : tasks.filter((task) => task.listId === detail);
+  const showList = page !== "list";
+  const pageTasks = tasks.filter((task) => {
+    if (page === "list") return task.listId === detail;
+    if (page === "tag") return task.tags.includes(detail);
+    return true;
+  });
   const sorted = sortTasks(pageTasks, currentSort);
   const pending = sorted.filter((task) => !task.completed);
   const completed = sorted.filter((task) => task.completed);
@@ -592,7 +607,7 @@ function buildAll({ page, detail }) {
 function buildSearch() {
   const text = searchText.trim().toLowerCase();
   const found = tasks.filter((task) =>
-    [task.text, task.notes, ...task.steps.map((step) => step.text)].some((part) =>
+    [task.text, task.notes, ...task.tags.map((tag) => `@${tag}`), ...task.steps.map((step) => step.text)].some((part) =>
       part.toLowerCase().includes(text)
     )
   );
@@ -732,15 +747,21 @@ function buildProgress() {
 function buildSettings() {
   const completedCount = tasks.filter((task) => task.completed).length;
   const themes = { system: "Same as device", light: "Light", dark: "Dark" };
-  const shortcuts = { N: "New task", "/": "Search", Enter: "Add or save", Esc: "Close a window" };
+  const shortcuts = {
+    "Ctrl K": "Find any page, task or action",
+    N: "New task",
+    "/": "Search",
+    Enter: "Add or save",
+    Esc: "Close a window",
+  };
   const quickWords = {
     "today, tomorrow, friday": "Due date",
     "next week, in 3 days": "Due date",
     "every day, every week": "Repeat",
     "!high, !medium, !low": "Priority",
     "#work": "List",
+    "@phone": "Tag",
   };
-  const hasSamples = tasks.some((task) => task.sample);
 
   return [
     el(
@@ -764,6 +785,28 @@ function buildSettings() {
             name
           )
         )
+      ),
+      el("h3", { className: "panel__subtitle" }, "Colour"),
+      el(
+        "div",
+        { className: "choices", role: "radiogroup", "aria-label": "Colour" },
+        ...Object.entries(PALETTES).map(([value, { name, color }]) => {
+          const sample = el("span", { className: "dot dot--large" });
+          sample.style.backgroundColor = color;
+          return el(
+            "label",
+            { className: "choices__option" },
+            el("input", {
+              type: "radio",
+              name: "palette",
+              value,
+              checked: palette === value,
+              dataset: { focus: `palette-${value}` },
+            }),
+            sample,
+            name
+          );
+        })
       )
     ),
     el(
@@ -830,20 +873,20 @@ function buildSettings() {
     el(
       "section",
       { className: "panel" },
-      el("h2", { className: "panel__title" }, "Sample tasks"),
+      el("h2", { className: "panel__title" }, "Samples"),
       el(
         "p",
         { className: "hint" },
-        hasSamples
-          ? "Removing the samples keeps every task you made yourself."
-          : "Fill the app with example tasks to see what it can do. You can remove them at any time."
+        hasSamples()
+          ? "Removing the samples keeps everything you made yourself."
+          : "Fill the app with example tasks and habits to see what it can do. You can remove them at any time."
       ),
       el(
         "div",
         { className: "panel__actions" },
-        hasSamples
-          ? actionButton("Remove sample tasks", "remove-samples")
-          : actionButton("Add sample tasks", "add-samples")
+        hasSamples()
+          ? actionButton("Remove samples", "remove-samples")
+          : actionButton("Add samples", "add-samples")
       )
     ),
     el(
@@ -923,11 +966,17 @@ function renderMenu(route) {
       !isSearching && route.page === page
     );
 
-  menu.replaceChildren(
+  const tags = getTags().slice(0, 6);
+  const items = [
     el(
       "ul",
       { role: "list" },
-      ...["home", "today", "upcoming", "calendar", "important", "all"].map(pageLink)
+      ...["home", "today", "upcoming", "calendar", "board", "important", "all"].map(pageLink)
+    ),
+    el(
+      "ul",
+      { className: "menu__group", role: "list" },
+      ...["habits", "focus", "progress"].map(pageLink)
     ),
     el(
       "div",
@@ -958,12 +1007,31 @@ function renderMenu(route) {
         )
       )
     ),
-    el(
-      "ul",
-      { className: "menu__last", role: "list" },
-      ...["focus", "progress", "settings"].map(pageLink)
-    )
-  );
+    tags.length > 0 && el("div", { className: "menu__header" }, el("h2", {}, "Tags")),
+    tags.length > 0 &&
+      el(
+        "ul",
+        { className: "menu__tags", role: "list" },
+        ...tags.map((tag) =>
+          el(
+            "li",
+            {},
+            el(
+              "a",
+              {
+                className: "tag",
+                href: `#tag/${encodeURIComponent(tag)}`,
+                "aria-current": !isSearching && route.page === "tag" && route.detail === tag ? "page" : null,
+                dataset: { focus: `menu-tag-${tag}` },
+              },
+              `@${tag}`
+            )
+          )
+        )
+      ),
+  ];
+  menu.replaceChildren(...items.filter(Boolean));
+  menuFooter.replaceChildren(pageLink("settings"));
 }
 
 // ---------- 6. Drawing the whole screen ----------
@@ -971,7 +1039,7 @@ function renderMenu(route) {
 function renderHeader(route, isSearching) {
   const list = route.page === "list" ? findList(route.detail) : null;
   const longToday = formatDate(getToday(), { weekday: "long", day: "numeric", month: "long" });
-  let title = list ? list.name : PAGES[route.page].title;
+  let title = list ? list.name : route.page === "tag" ? `@${route.detail}` : PAGES[route.page].title;
   let subtitle = "";
 
   if (isSearching) {
@@ -986,6 +1054,10 @@ function renderHeader(route, isSearching) {
     subtitle = "High priority tasks, soonest first";
   } else if (route.page === "focus") {
     subtitle = "Work on one thing, then take a short break";
+  } else if (route.page === "board") {
+    subtitle = "Drag a card to move it, or use the menu on the card";
+  } else if (route.page === "habits") {
+    subtitle = "Tap a day to mark it done";
   }
 
   viewTitle.textContent = title;
@@ -999,10 +1071,15 @@ function renderHeader(route, isSearching) {
     calendar: `Add a task for ${formatDate(day, { day: "numeric", month: "long" })}`,
     important: "Add an important task",
     list: list ? `Add a task to ${list.name}` : "",
+    tag: `Add a task with ${title}`,
+    habits: "Add a habit",
   };
+  const isHabits = route.page === "habits";
+  quickAddInput.setAttribute("aria-label", isHabits ? "New habit" : "New task");
+  document.querySelector("#more-options").hidden = isHabits;
   quickAddInput.placeholder = placeholders[route.page] ?? "Add a task";
   quickAdd.hidden = isSearching || ["focus", "progress", "settings"].includes(route.page);
-  toolbar.hidden = isSearching || !["all", "list"].includes(route.page);
+  toolbar.hidden = isSearching || !["all", "list", "tag"].includes(route.page);
   editListButton.hidden = isSearching || list === null;
 
   sortSelect.value = currentSort;
@@ -1013,14 +1090,15 @@ function renderHeader(route, isSearching) {
 
 // Shows what the app understood while the user types, before anything is added.
 function renderQuickAddPreview() {
-  const { text, ...values } = readQuickAdd(quickAddInput.value);
-  const hasValues = Object.keys(values).length > 0;
+  if (getRoute().page === "habits") {
+    quickAddPreview.textContent = "";
+    return;
+  }
 
-  if (hasValues) {
-    const task = cleanTask({ ...getNewTaskValues(), ...values, id: "", text });
-    // A repeating task needs a first date.
-    if (task.repeat && !task.dueDate) task.dueDate = getToday();
-    quickAddPreview.replaceChildren(`"${text}" `, buildTaskInfo(task, true));
+  // Besides the text, are there any values?
+  if (Object.keys(readQuickAdd(quickAddInput.value)).length > 1) {
+    const task = cleanTask({ ...getQuickAddValues(quickAddInput.value), id: "" });
+    quickAddPreview.replaceChildren(`"${task.text}" `, buildTaskInfo(task, true));
   } else if (getRoute().page === "home" && quickAddInput.value === "") {
     quickAddPreview.textContent = "Tip: try Pay rent tomorrow !high #personal";
   } else {

@@ -1,0 +1,188 @@
+/* The six colour themes. Each has a light and a dark version, and js/theme.js picks one.
+   The app's other styles only use the names, so a new theme needs no other changes. */
+
+/* Ocean (the default) */
+:root {
+  --color-page: #f2f6fb;
+  --color-sidebar: #e5ecf6;
+  --color-surface: #ffffff;
+  --color-hover: #ebf1f9;
+  --color-text: #16202e;
+  --color-text-muted: #515c6c;
+  --color-border: #d6dde7;
+  --color-control-border: #758193;
+  --color-accent: #0b58bb;
+  --color-accent-hover: #004395;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #d2e4ff;
+}
+
+[data-theme="dark"] {
+  --color-page: #0f151f;
+  --color-sidebar: #090f17;
+  --color-surface: #18202c;
+  --color-hover: #222c3a;
+  --color-text: #e5eaf0;
+  --color-text-muted: #a1acbb;
+  --color-border: #2b3544;
+  --color-control-border: #6e7b8f;
+  --color-accent: #8ab9ff;
+  --color-accent-hover: #b0d0ff;
+  --color-on-accent: #0a1628;
+  --color-accent-soft: #1e3455;
+}
+
+/* Forest */
+[data-color="forest"] {
+  --color-page: #f1f8f4;
+  --color-sidebar: #e2efe8;
+  --color-surface: #ffffff;
+  --color-hover: #e9f3ee;
+  --color-text: #11241c;
+  --color-text-muted: #4b6057;
+  --color-border: #d3e0da;
+  --color-control-border: #70867c;
+  --color-accent: #036f4f;
+  --color-accent-hover: #00563c;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #c9eddc;
+}
+
+[data-color="forest"][data-theme="dark"] {
+  --color-page: #0b1812;
+  --color-sidebar: #06110c;
+  --color-surface: #13231c;
+  --color-hover: #1d3028;
+  --color-text: #e4ece8;
+  --color-text-muted: #9db0a7;
+  --color-border: #253930;
+  --color-control-border: #678175;
+  --color-accent: #62d0a4;
+  --color-accent-hover: #94e1bf;
+  --color-on-accent: #011c11;
+  --color-accent-soft: #053e2c;
+}
+
+/* Grape */
+[data-color="grape"] {
+  --color-page: #f6f5fa;
+  --color-sidebar: #ede9f5;
+  --color-surface: #ffffff;
+  --color-hover: #f1eef8;
+  --color-text: #211c2b;
+  --color-text-muted: #5d576a;
+  --color-border: #dedae6;
+  --color-control-border: #837c90;
+  --color-accent: #6e3ead;
+  --color-accent-hover: #582493;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #e7ddfd;
+}
+
+[data-color="grape"][data-theme="dark"] {
+  --color-page: #16131d;
+  --color-sidebar: #100c16;
+  --color-surface: #211c2a;
+  --color-hover: #2d2838;
+  --color-text: #eae8ef;
+  --color-text-muted: #ada8b9;
+  --color-border: #363141;
+  --color-control-border: #7d768c;
+  --color-accent: #c3a5f9;
+  --color-accent-hover: #d6c2fe;
+  --color-on-accent: #191125;
+  --color-accent-soft: #392c50;
+}
+
+/* Berry */
+[data-color="berry"] {
+  --color-page: #faf4f7;
+  --color-sidebar: #f4e7ed;
+  --color-surface: #ffffff;
+  --color-hover: #f7edf2;
+  --color-text: #2a1922;
+  --color-text-muted: #68545e;
+  --color-border: #e5d8de;
+  --color-control-border: #8f7983;
+  --color-accent: #9c256e;
+  --color-accent-hover: #810057;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #fbd7e8;
+}
+
+[data-color="berry"][data-theme="dark"] {
+  --color-page: #1c1117;
+  --color-sidebar: #150b10;
+  --color-surface: #291a21;
+  --color-hover: #37252e;
+  --color-text: #efe7eb;
+  --color-text-muted: #b8a5ad;
+  --color-border: #402e37;
+  --color-control-border: #8b727e;
+  --color-accent: #f494c6;
+  --color-accent-hover: #feb4d9;
+  --color-on-accent: #230e19;
+  --color-accent-soft: #4c253a;
+}
+
+/* Sunset */
+[data-color="sunset"] {
+  --color-page: #fbf4f1;
+  --color-sidebar: #f5e8e2;
+  --color-surface: #ffffff;
+  --color-hover: #f8eee9;
+  --color-text: #2b1b13;
+  --color-text-muted: #69564c;
+  --color-border: #e6d9d3;
+  --color-control-border: #907b71;
+  --color-accent: #964101;
+  --color-accent-hover: #753000;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #fddbca;
+}
+
+[data-color="sunset"][data-theme="dark"] {
+  --color-page: #1d120c;
+  --color-sidebar: #160c07;
+  --color-surface: #2a1c14;
+  --color-hover: #38271e;
+  --color-text: #efe8e4;
+  --color-text-muted: #b9a79d;
+  --color-border: #413027;
+  --color-control-border: #8c7569;
+  --color-accent: #fa9d6b;
+  --color-accent-hover: #ffbd9b;
+  --color-on-accent: #241005;
+  --color-accent-soft: #4e2914;
+}
+
+/* Graphite */
+[data-color="graphite"] {
+  --color-page: #f5f6f6;
+  --color-sidebar: #eaebed;
+  --color-surface: #ffffff;
+  --color-hover: #eff0f1;
+  --color-text: #1e1f21;
+  --color-text-muted: #595b5d;
+  --color-border: #dbdcde;
+  --color-control-border: #7f8083;
+  --color-accent: #35383d;
+  --color-accent-hover: #1c1f24;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #e1e3e6;
+}
+
+[data-color="graphite"][data-theme="dark"] {
+  --color-page: #141516;
+  --color-sidebar: #0e0e10;
+  --color-surface: #1e1f21;
+  --color-hover: #2a2b2e;
+  --color-text: #e9e9ea;
+  --color-text-muted: #a9abad;
+  --color-border: #333436;
+  --color-control-border: #787a7d;
+  --color-accent: #d4d8dd;
+  --color-accent-hover: #eceff3;
+  --color-on-accent: #14161a;
+  --color-accent-soft: #323438;
+}

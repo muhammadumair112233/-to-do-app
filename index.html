@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="A to-do list with a daily plan, calendar, lists and dark mode. Your tasks stay in your browser.">
-  <meta name="theme-color" content="#f3f5f4">
+  <meta name="description" content="A to-do list with a daily plan, calendar, board, habits and colour themes. Your tasks stay in your browser.">
+  <meta name="theme-color" content="#f3f6fb">
   <title>To-Do List</title>
   <link rel="icon" href="assets/images/favicon.svg" type="image/svg+xml">
   <!-- In the head, so the right theme is ready before the page is drawn -->
   <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/themes.css">
 </head>
 <body>
   <!-- Every icon is drawn once here, then reused by name -->
@@ -20,6 +21,10 @@
     <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></symbol>
     <symbol id="icon-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h11l-2.5 4L17 13H6"/></symbol>
     <symbol id="icon-all" viewBox="0 0 24 24"><path d="M10 6.5h10M10 12h10M10 17.5h10M4 6.5l1.2 1.2L7.4 5.4M4 12l1.2 1.2 2.2-2.3M4 17.5l1.2 1.2 2.2-2.3"/></symbol>
+    <symbol id="icon-board" viewBox="0 0 24 24"><rect x="4" y="5" width="4.5" height="14" rx="1"/><rect x="10.5" y="5" width="4.5" height="9" rx="1"/><path d="M18 5h2M18 11h2"/></symbol>
+    <symbol id="icon-habits" viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 1 1-2.500-5.600M19.500 4v4h-4M9 12l2.200 2.200L15 10.500"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="M6 12.500l4 4L18 8"/></symbol>
+    <symbol id="icon-tag" viewBox="0 0 24 24"><path d="M4 4h7l9 9-7 7-9-9z"/><path d="M8 8h.01" stroke-width="3"/></symbol>
     <symbol id="icon-focus" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M9.500 3h5"/></symbol>
     <symbol id="icon-progress" viewBox="0 0 24 24"><path d="M5 20v-7M12 20V5M19 20v-10"/></symbol>
     <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></symbol>
@@ -43,7 +48,7 @@
       <svg class="icon" aria-hidden="true"><use href="#icon-menu"/></svg>
     </button>
     <a class="brand" href="#home">
-      <img src="assets/images/favicon.svg" alt="" width="26" height="26">
+      <span class="brand__mark"><svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg></span>
       To-Do List
     </a>
   </header>
@@ -53,7 +58,7 @@
   <div class="layout">
     <aside class="sidebar" id="sidebar">
       <a class="brand brand--sidebar" href="#home">
-        <img src="assets/images/favicon.svg" alt="" width="28" height="28">
+        <span class="brand__mark"><svg class="icon" aria-hidden="true"><use href="#icon-check"/></svg></span>
         To-Do List
       </a>
 
@@ -66,6 +71,7 @@
       <nav class="menu" id="menu" aria-label="Main menu"></nav>
 
       <div class="sidebar__footer">
+        <ul id="menu-footer" role="list"></ul>
         <button class="menu__link" id="theme-button" type="button">
           <svg class="icon" aria-hidden="true"><use href="#icon-theme"/></svg>
           <span id="theme-button-label">Dark mode</span>
@@ -77,6 +83,7 @@
       <div class="search">
         <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
         <input class="search__input" id="search-input" type="search" placeholder="Search all tasks" autocomplete="off" aria-label="Search all tasks">
+        <button class="search__commands" type="button" data-action="open-commands" data-focus="open-commands" aria-label="Open commands" title="Find any page, task or action"><kbd>Ctrl K</kbd></button>
       </div>
 
       <div class="view-header">
@@ -92,7 +99,7 @@
       <form class="quick-add" id="quick-add" novalidate>
         <div class="quick-add__row">
           <input class="quick-add__input" id="quick-add-input" type="text" autocomplete="off" aria-label="New task" aria-describedby="quick-add-error">
-          <button class="icon-button" type="button" data-action="more-options" data-focus="more-options" aria-label="Add with date, priority and more" title="Date, priority and more">
+          <button class="icon-button" id="more-options" type="button" data-action="more-options" data-focus="more-options" aria-label="Add with date, priority and more" title="Date, priority and more">
             <svg class="icon" aria-hidden="true"><use href="#icon-options"/></svg>
           </button>
           <button class="button button--primary" type="submit">Add</button>
@@ -176,6 +183,11 @@
           </label>
         </div>
 
+        <label class="field">
+          Tags
+          <input class="control" id="task-tags" type="text" placeholder="phone, errand" autocomplete="off">
+        </label>
+
         <fieldset class="steps">
           <legend>Steps</legend>
           <ul class="steps__list" id="steps-list"></ul>
@@ -209,15 +221,20 @@
           <legend>Colour</legend>
           <div class="colors__options" id="list-colors"></div>
         </fieldset>
-        <p class="hint" id="list-delete-hint">Deleting a list keeps its tasks. You will find them in All tasks.</p>
+        <p class="hint" id="list-delete-hint"></p>
       </div>
 
       <div class="dialog__footer">
         <button class="button button--danger" id="list-delete" type="button" data-action="delete-open-list">Delete list</button>
         <button class="button dialog__cancel" type="button" data-action="close-dialog">Cancel</button>
-        <button class="button button--primary" type="submit">Save list</button>
+        <button class="button button--primary" id="list-save" type="submit">Save list</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="dialog dialog--command" id="command-dialog" aria-label="Commands">
+    <input class="command-input" id="command-input" type="text" placeholder="Find a page, task or action" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="command-list" aria-label="Find a page, task or action">
+    <ul class="command-list" id="command-list" role="listbox" aria-label="Commands"></ul>
   </dialog>
 
   <noscript><p class="message message--error">This app needs JavaScript. Turn it on in your browser, then reload the page.</p></noscript>
@@ -225,7 +242,10 @@
   <script src="js/data.js"></script>
   <script src="js/samples.js"></script>
   <script src="js/focus.js"></script>
+  <script src="js/habits.js"></script>
+  <script src="js/board.js"></script>
   <script src="js/views.js"></script>
+  <script src="js/commands.js"></script>
   <script src="js/script.js"></script>
 </body>
 </html>
