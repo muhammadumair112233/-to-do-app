@@ -11,6 +11,7 @@ const undoMessage = document.querySelector("#undo-message");
 const undoButton = document.querySelector("#undo-button");
 const saveError = document.querySelector("#save-error");
 const filters = document.querySelector("#filters");
+const searchInput = document.querySelector("#search-input");
 const progress = document.querySelector("#progress");
 const progressText = document.querySelector("#progress-text");
 const progressBar = document.querySelector("#progress-bar");
@@ -38,11 +39,23 @@ let editing = null;
 // Which tasks are shown: "all", "pending" or "completed".
 let currentFilter = "all";
 
+// The text in the search box. Empty means "show everything".
+let searchText = "";
+
+function matchesFilter(task) {
+  if (currentFilter === "pending") return !task.completed;
+  if (currentFilter === "completed") return task.completed;
+  return true;
+}
+
+// Compares in lower case, so "MILK" finds "Buy milk".
+function matchesSearch(task) {
+  return task.text.toLowerCase().includes(searchText.trim().toLowerCase());
+}
+
 // Calculated from the state each time, so it can never be out of date.
 function getVisibleTasks() {
-  if (currentFilter === "pending") return tasks.filter((task) => !task.completed);
-  if (currentFilter === "completed") return tasks.filter((task) => task.completed);
-  return tasks;
+  return tasks.filter((task) => matchesFilter(task) && matchesSearch(task));
 }
 
 // ---------- 3. Storage (keep the data after the page closes) ----------
@@ -107,6 +120,11 @@ function addTask(text, dueDate) {
   tasks.push(task);
   // A new task is pending, so the Completed filter would hide it.
   if (currentFilter === "completed") currentFilter = "all";
+  // A search could hide it too.
+  if (!matchesSearch(task)) {
+    searchText = "";
+    searchInput.value = "";
+  }
   saveAndRender();
 }
 
@@ -193,6 +211,21 @@ function setFilter(filter) {
   currentFilter = filter;
   render();
   filters.querySelector(`[data-filter="${filter}"]`).focus();
+}
+
+function setSearch(text) {
+  if (editing !== null) {
+    // Finish an open edit first. If its text is blank, undo the typing and stay there.
+    if (!saveEdit()) {
+      searchInput.value = searchText;
+      return;
+    }
+    // Saving moves focus to the task, so bring it back to the search box.
+    searchInput.focus();
+  }
+
+  searchText = text;
+  render();
 }
 
 // ---------- 5. Rendering (draw the data on the screen) ----------
@@ -331,12 +364,18 @@ function renderProgress() {
   progressBar.value = completedCount;
 }
 
+function getEmptyMessage() {
+  if (tasks.length === 0) return EMPTY_MESSAGES.all;
+  if (searchText.trim() !== "") return `No tasks here match "${searchText.trim()}".`;
+  return EMPTY_MESSAGES[currentFilter];
+}
+
 function render() {
   const visibleTasks = getVisibleTasks();
 
   taskList.replaceChildren(...visibleTasks.map(createTaskElement));
   emptyMessage.hidden = visibleTasks.length > 0;
-  emptyMessage.textContent = EMPTY_MESSAGES[tasks.length === 0 ? "all" : currentFilter];
+  emptyMessage.textContent = getEmptyMessage();
 
   renderFilters();
   renderProgress();
@@ -445,6 +484,8 @@ filters.addEventListener("click", (event) => {
   const button = event.target.closest("[data-filter]");
   if (button) setFilter(button.dataset.filter);
 });
+
+searchInput.addEventListener("input", () => setSearch(searchInput.value));
 
 // Runs when another tab changes the tasks, so two open tabs do not overwrite each other.
 window.addEventListener("storage", (event) => {

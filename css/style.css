@@ -154,7 +154,8 @@ input {
 
 .task-form__input,
 .task__edit-input,
-.due-field__input {
+.due-field__input,
+.search-input {
   width: 100%;
   min-height: var(--control-height);
   padding: 0 12px;
@@ -163,7 +164,8 @@ input {
   background-color: var(--color-surface);
 }
 
-.task-form__input::placeholder {
+.task-form__input::placeholder,
+.search-input::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
 }
@@ -206,7 +208,7 @@ input {
   padding: 0;
 }
 
-/* ---------- 7. Filters ---------- */
+/* ---------- 7. Filters and search ---------- */
 
 .filters {
   display: flex;
@@ -232,6 +234,10 @@ input {
 .filters__button[aria-pressed="true"] {
   background-color: var(--color-surface);
   color: var(--color-accent);
+}
+
+.search-input {
+  margin-bottom: 12px;
 }
 
 /* ---------- 8. Task list ---------- */
@@ -333,6 +339,7 @@ input {
   border-radius: var(--radius);
   background-color: var(--color-surface);
   color: var(--color-text-muted);
+  overflow-wrap: anywhere;
   text-align: center;
 }
 
