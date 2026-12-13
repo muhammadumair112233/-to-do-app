@@ -5,6 +5,7 @@ A responsive to-do list built with plain HTML, CSS and JavaScript. No installati
 ## Features
 
 - Add, edit, complete and delete tasks
+- Optional due dates, with overdue tasks highlighted
 - Undo the last delete (for 8 seconds)
 - Filter by All, Pending or Completed
 - Progress text and bar
@@ -57,4 +58,4 @@ The `tasks` array in `script.js` is the single source of truth. `render()` draws
 
 ## Ideas for version 2
 
-Due dates, priorities, search, dark mode, and drag-and-drop ordering.
+Priorities, search, dark mode, and drag-and-drop ordering.

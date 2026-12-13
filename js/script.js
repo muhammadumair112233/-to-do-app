@@ -2,6 +2,7 @@
 
 const taskForm = document.querySelector("#task-form");
 const taskInput = document.querySelector("#task-input");
+const dueDateInput = document.querySelector("#due-date-input");
 const taskError = document.querySelector("#task-error");
 const taskList = document.querySelector("#task-list");
 const emptyMessage = document.querySelector("#empty-message");
@@ -31,7 +32,7 @@ let tasks = loadTasks();
 let lastDeleted = null;
 let undoTimer = null;
 
-// The task being edited and the text typed so far, or null when nothing is being edited.
+// The task being edited, with the text and date entered so far, or null when nothing is.
 let editing = null;
 
 // Which tasks are shown: "all", "pending" or "completed".
@@ -94,11 +95,12 @@ function createId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function addTask(text) {
+function addTask(text, dueDate) {
   const task = {
     id: createId(),
     text: text,
     completed: false,
+    dueDate: dueDate, // text such as "2026-12-20", or "" when there is no date
     createdAt: Date.now(),
   };
 
@@ -138,8 +140,10 @@ function undoDelete() {
   focusTask(task.id);
 }
 
-function updateTask(id, text) {
-  tasks = tasks.map((task) => (task.id === id ? { ...task, text: text } : task));
+function updateTask(id, text, dueDate) {
+  tasks = tasks.map((task) =>
+    task.id === id ? { ...task, text: text, dueDate: dueDate } : task
+  );
   saveAndRender();
 }
 
@@ -150,14 +154,15 @@ function startEditing(id) {
   const task = tasks.find((task) => task.id === id);
   if (!task) return;
 
-  editing = { id: id, text: task.text };
+  // Tasks saved before due dates existed have no dueDate, so use "" for them.
+  editing = { id: id, text: task.text, dueDate: task.dueDate ?? "" };
   render();
   focusTask(id, ".task__edit-input");
 }
 
 // Returns true when the edit was saved, and false when the text was blank.
 function saveEdit() {
-  const { id } = editing;
+  const { id, dueDate } = editing;
   const text = editing.text.trim();
 
   if (text === "") {
@@ -168,7 +173,7 @@ function saveEdit() {
   }
 
   editing = null;
-  updateTask(id, text);
+  updateTask(id, text, dueDate);
   focusTask(id, '[data-action="edit"]');
   return true;
 }
@@ -191,6 +196,33 @@ function setFilter(filter) {
 }
 
 // ---------- 5. Rendering (draw the data on the screen) ----------
+
+// Today in the user's own time zone, in the same format as dueDate: "2026-12-20".
+function getToday() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function createDueDate(task) {
+  const today = getToday();
+  // Dates written year-month-day are in the right order even when compared as text.
+  const isOverdue = !task.completed && task.dueDate < today;
+
+  // "T00:00" means midnight here. Without it, some time zones show the day before.
+  const date = new Date(`${task.dueDate}T00:00`).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
+  const due = document.createElement("span");
+  due.className = isOverdue ? "task__due task__due--overdue" : "task__due";
+  due.textContent = isOverdue ? `Overdue: ${date}` : `Due ${date}`;
+  if (task.dueDate === today) due.textContent = "Due today";
+  return due;
+}
 
 function createButton(label, className, taskText) {
   const button = document.createElement("button");
@@ -215,6 +247,16 @@ function createEditForm(task) {
   input.setAttribute("aria-label", "Edit task");
   input.setAttribute("aria-describedby", "edit-error");
 
+  const dueField = document.createElement("label");
+  dueField.className = "due-field";
+
+  const dueInput = document.createElement("input");
+  dueInput.className = "due-field__input";
+  dueInput.type = "date";
+  dueInput.max = "9999-12-31";
+  dueInput.value = editing.dueDate;
+  dueField.append("Due date", dueInput);
+
   const actions = document.createElement("div");
   actions.className = "task__actions";
 
@@ -227,7 +269,7 @@ function createEditForm(task) {
   error.setAttribute("role", "alert");
 
   actions.append(saveButton, createButton("Cancel", "button--quiet", task.text));
-  form.append(input, actions, error);
+  form.append(input, dueField, actions, error);
 
   return form;
 }
@@ -258,7 +300,12 @@ function createTaskElement(task) {
   const actions = document.createElement("div");
   actions.className = "task__actions";
 
-  label.append(checkbox, text);
+  const details = document.createElement("span");
+  details.className = "task__details";
+  details.append(text);
+  if (task.dueDate) details.append(createDueDate(task));
+
+  label.append(checkbox, details);
   actions.append(
     createButton("Edit", "button--quiet", task.text),
     createButton("Delete", "button--danger", task.text)
@@ -339,7 +386,7 @@ taskForm.addEventListener("submit", (event) => {
     return;
   }
 
-  addTask(text);
+  addTask(text, dueDateInput.value);
   taskForm.reset();
   taskError.textContent = "";
   taskInput.focus();
@@ -377,8 +424,9 @@ taskList.addEventListener("submit", (event) => {
   saveEdit();
 });
 
-// Remember unfinished text, so redrawing the list does not lose it.
+// Remember unfinished changes, so redrawing the list does not lose them.
 taskList.addEventListener("input", (event) => {
+  if (event.target.matches(".due-field__input")) editing.dueDate = event.target.value;
   if (!event.target.matches(".task__edit-input")) return;
 
   editing.text = event.target.value;
@@ -386,7 +434,7 @@ taskList.addEventListener("input", (event) => {
 });
 
 taskList.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && event.target.matches(".task__edit-input")) {
+  if (event.key === "Escape" && event.target.closest(".task__edit-form")) {
     cancelEdit();
   }
 });

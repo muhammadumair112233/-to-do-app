@@ -31,6 +31,10 @@
           autocomplete="off"
           aria-describedby="task-error"
         >
+        <label class="due-field">
+          Due date
+          <input class="due-field__input" id="due-date-input" type="date" max="9999-12-31">
+        </label>
         <button class="button button--primary" type="submit">Add task</button>
       </div>
       <p class="task-form__error" id="task-error" role="alert"></p>

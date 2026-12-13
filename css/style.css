@@ -153,7 +153,8 @@ input {
 }
 
 .task-form__input,
-.task__edit-input {
+.task__edit-input,
+.due-field__input {
   width: 100%;
   min-height: var(--control-height);
   padding: 0 12px;
@@ -165,6 +166,21 @@ input {
 .task-form__input::placeholder {
   color: var(--color-text-muted);
   opacity: 1;
+}
+
+.due-field {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+}
+
+.due-field__input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  color: var(--color-text);
 }
 
 .task-form__error {
@@ -257,14 +273,29 @@ input {
   cursor: pointer;
 }
 
-.task__text {
+.task__details {
   min-width: 0;
+}
+
+.task__text {
+  display: block;
   overflow-wrap: anywhere; /* very long words wrap instead of breaking the layout */
 }
 
-.task__checkbox:checked + .task__text {
+.task__checkbox:checked + .task__details .task__text {
   color: var(--color-text-muted);
   text-decoration: line-through;
+}
+
+.task__due {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.task__due--overdue {
+  color: var(--color-danger);
+  font-weight: 600;
 }
 
 .task__actions {
